@@ -234,6 +234,28 @@ if (APPLE)
   )
 endif()
 
+# 3DS Link: Dashboard-Link inside ("Play time > Open dashboard"): the newest from its website,
+# else the copy in link/dashboard.html
+set(LINK_DASHBOARD_DIR ${CMAKE_CURRENT_BINARY_DIR}/link_dashboard)
+file(MAKE_DIRECTORY ${LINK_DASHBOARD_DIR})
+file(DOWNLOAD https://aliengurke.github.io/Dashboard-Link/index.html ${LINK_DASHBOARD_DIR}/download.html
+     STATUS LINK_DASHBOARD_STATUS TIMEOUT 30)
+list(GET LINK_DASHBOARD_STATUS 0 LINK_DASHBOARD_CODE)
+set(LINK_DASHBOARD_SIZE 0)
+if (EXISTS ${LINK_DASHBOARD_DIR}/download.html)
+    file(SIZE ${LINK_DASHBOARD_DIR}/download.html LINK_DASHBOARD_SIZE)
+endif()
+if (LINK_DASHBOARD_CODE EQUAL 0 AND LINK_DASHBOARD_SIZE GREATER 10000)
+    file(COPY_FILE ${LINK_DASHBOARD_DIR}/download.html ${LINK_DASHBOARD_DIR}/dashboard.html)
+    message(STATUS "3DS Link: dashboard from the website")
+else()
+    file(COPY_FILE ${CMAKE_CURRENT_SOURCE_DIR}/link/dashboard.html ${LINK_DASHBOARD_DIR}/dashboard.html)
+    message(STATUS "3DS Link: dashboard from link/dashboard.html")
+endif()
+file(WRITE ${LINK_DASHBOARD_DIR}/link_dashboard.qrc
+     "<RCC><qresource prefix=\"/link\"><file>dashboard.html</file></qresource></RCC>\n")
+target_sources(citra_qt PRIVATE ${LINK_DASHBOARD_DIR}/link_dashboard.qrc)
+
 file(GLOB COMPAT_LIST
      ${PROJECT_BINARY_DIR}/dist/compatibility_list/compatibility_list.qrc
      ${PROJECT_BINARY_DIR}/dist/compatibility_list/compatibility_list.json)

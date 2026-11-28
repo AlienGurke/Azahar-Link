@@ -4,6 +4,9 @@
 #include <cstring>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDirIterator>
+#include <QUrl>
 #include <QDir>
 #include <QFile>
 #include <QRandomGenerator>
@@ -36,8 +39,79 @@ Clock::time_point g_run_start;
 u16 g_flags = 0;
 QTimer* g_timer = nullptr;
 
+QString RootDir() {
+#ifdef _WIN32
+    QString base = qEnvironmentVariable("APPDATA");
+#else
+    QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#endif
+    return base + QStringLiteral("/3DS-Link");
+}
+
+/// this PC's id: kept next to (not in) "activity", which also holds copies from other PCs
+QString PcId() {
+    static QString id;
+    if (!id.isEmpty()) {
+        return id;
+    }
+    const QString file = RootDir() + QStringLiteral("/pc-id.txt");
+    QFile f(file);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        id = QString::fromUtf8(f.readAll()).trimmed().toUpper();
+        f.close();
+    }
+    if (id.size() != 16) {
+        id.clear();
+        // the first version kept it in activity/pc.txt
+        QFile old(QString::fromStdString(Folder()) + QStringLiteral("/pc.txt"));
+        if (old.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            while (!old.atEnd()) {
+                const QString line = QString::fromUtf8(old.readLine()).trimmed();
+                if (line.startsWith(QStringLiteral("id="))) {
+                    id = line.mid(3).trimmed().toUpper();
+                }
+            }
+        }
+        if (id.size() != 16) {
+            id = QStringLiteral("%1")
+                     .arg(QRandomGenerator::system()->generate64(), 16, 16, QLatin1Char('0'))
+                     .toUpper();
+        }
+        QDir().mkpath(RootDir());
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            f.write(id.toUtf8() + "\n");
+        }
+    }
+    return id;
+}
+
+/// activity/pc-<id>: only this PC writes here
+QString OwnDir() {
+    const QString dir = QString::fromStdString(Folder()) + QStringLiteral("/pc-") + PcId();
+    QDir().mkpath(dir);
+    return dir;
+}
+
+/// the first version wrote straight into "activity": moved into this PC's folder (only renamed)
+void MoveOldFiles() {
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    const QString from = QString::fromStdString(Folder());
+    const QString to = OwnDir();
+    for (const char* name : {"pc.txt", "titles.txt", "azahar.bin", "melonds.bin"}) {
+        const QString a = from + QLatin1Char('/') + QLatin1String(name);
+        const QString b = to + QLatin1Char('/') + QLatin1String(name);
+        if (QFile::exists(a) && !QFile::exists(b)) {
+            QFile::rename(a, b);
+        }
+    }
+}
+
 QString FileName() {
-    return QString::fromStdString(Folder()) + QStringLiteral("/azahar.bin");
+    return OwnDir() + QStringLiteral("/azahar.bin");
 }
 
 /// local time (as the PC shows it) in seconds since 1.1.2000 - like the 3DS counts
@@ -49,7 +123,8 @@ u32 LocalSeconds() {
 
 /// pc.txt: this PC's random id (made once) and a name that can be changed
 void EnsurePcFile() {
-    const QString path = QString::fromStdString(Folder()) + QStringLiteral("/pc.txt");
+    MoveOldFiles();
+    const QString path = OwnDir() + QStringLiteral("/pc.txt");
     if (QFile::exists(path)) {
         return;
     }
@@ -57,10 +132,9 @@ void EnsurePcFile() {
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
         return;
     }
-    const quint64 id = QRandomGenerator::system()->generate64();
     QTextStream out(&f);
     out << "# this PC for Dashboard-Link / 3DS Link - the name can be changed, the id not\n";
-    out << "id=" << QStringLiteral("%1").arg(id, 16, 16, QLatin1Char('0')).toUpper() << "\n";
+    out << "id=" << PcId() << "\n";
     out << "name=" << QSysInfo::machineHostName() << "\n";
 }
 
@@ -69,7 +143,7 @@ void NoteTitle(u64 tid, const std::string& name) {
     if (tid == 0 || name.empty()) {
         return;
     }
-    const QString path = QString::fromStdString(Folder()) + QStringLiteral("/titles.txt");
+    const QString path = OwnDir() + QStringLiteral("/titles.txt");
     const QString key = QStringLiteral("%1").arg(tid, 16, 16, QLatin1Char('0')).toUpper();
     QFile f(path);
     if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -166,14 +240,52 @@ bool Enabled() {
 }
 
 std::string Folder() {
-#ifdef _WIN32
-    QString base = qEnvironmentVariable("APPDATA");
-#else
-    QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-#endif
-    const QString dir = base + QStringLiteral("/3DS-Link/activity");
+    const QString dir = RootDir() + QStringLiteral("/activity");
     QDir().mkpath(dir);
     return dir.toStdString();
+}
+
+std::string OpenDashboard() {
+    QFile tpl(QStringLiteral(":/link/dashboard.html"));
+    if (!tpl.open(QIODevice::ReadOnly)) {
+        return "no dashboard in this build";
+    }
+    QByteArray html = tpl.readAll();
+    Update(false); // the running session as it is now
+    EnsurePcFile();
+    // every file in "activity" (this PC, copies of other PCs and of the 3DS), as base64
+    const QString root = QString::fromStdString(Folder());
+    QByteArray json = "{";
+    QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        const QString name = it.fileName();
+        if (name.contains(QStringLiteral("-initial")) || name.contains(QStringLiteral("-copy")) ||
+            it.fileInfo().size() > 32 * 1024 * 1024) {
+            continue;
+        }
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        const QString rel = QStringLiteral("activity/") + QDir(root).relativeFilePath(path);
+        if (json.size() > 1) {
+            json += ',';
+        }
+        json += '"' + rel.toUtf8().replace('\\', "\\\\").replace('"', "\\\"") + "\":\"" +
+                f.readAll().toBase64() + '"';
+    }
+    json += '}';
+    const int head = html.indexOf("<head>");
+    html.insert(head < 0 ? 0 : head + 6, "<script>window.__LINK_FILES__=" + json + ";</script>");
+    const QString out = RootDir() + QStringLiteral("/dashboard.html");
+    QFile o(out);
+    if (!o.open(QIODevice::WriteOnly) || o.write(html) != html.size()) {
+        return "could not write " + out.toStdString();
+    }
+    o.close();
+    QDesktopServices::openUrl(QUrl::fromLocalFile(out));
+    return {};
 }
 
 void Resume(u64 title_id, const std::string& name) {

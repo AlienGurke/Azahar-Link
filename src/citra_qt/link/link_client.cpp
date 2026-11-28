@@ -453,6 +453,7 @@ std::string Text(const char* key) {
         {"group_video", {"Picture on the 3DS", "Bild auf dem 3DS"}},
         {"group_pc", {"Picture on the PC", "Bild am PC"}},
         {"group_playtime", {"Play time", "Spielzeit"}},
+        {"open_dashboard", {"Open dashboard", "Dashboard öffnen"}},
         {"opt_playtime", {"Record play time on this PC (for Dashboard-Link)",
                           "Spielzeit auf diesem PC erfassen (für Dashboard-Link)"}},
         {"folder_playtime", {"Play time", "Spielzeit"}},

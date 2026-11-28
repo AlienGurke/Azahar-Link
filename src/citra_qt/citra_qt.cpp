@@ -4876,6 +4876,7 @@ int LaunchQtFrontend(int argc, char* argv[]) {
 #ifdef ENABLE_QT_TRANSLATION
     Q_INIT_RESOURCE(languages);
 #endif
+    Q_INIT_RESOURCE(link_dashboard); // 3DS Link: Play time > Open dashboard
 
     // Qt changes the locale and causes issues in float conversion using std::to_string() when
     // generating shaders

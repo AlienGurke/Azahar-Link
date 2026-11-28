@@ -230,6 +230,14 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     QMenu* pc_menu = add_menu(menu, "group_pc");
     QMenu* save_menu = add_menu(menu, "group_saves");
     QMenu* play_menu = add_menu(menu, "group_playtime");
+    QAction* dash_action = add_action(play_menu, "open_dashboard");
+    connect(dash_action, &QAction::triggered, this, [this] {
+        const std::string err = Activity::OpenDashboard();
+        if (!err.empty()) {
+            QMessageBox::warning(window, Q("open_dashboard"), QString::fromStdString(err));
+        }
+    });
+    play_menu->addSeparator();
     add_check(play_menu, "opt_playtime", "playtime", [](bool on) { Activity::SetEnabled(on); });
 
     // defaults like melonDS Link: the save comes from the 3DS when a game starts and goes

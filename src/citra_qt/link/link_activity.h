@@ -1,5 +1,5 @@
 // Play time on this PC (3DS Link): every session of a game is written to
-// %APPDATA%\3DS-Link\activity\azahar.bin, shared with melonDS-Link (melonds.bin) and read by
+// %APPDATA%\3DS-Link\activity\pc-<id>\azahar.bin, shared with melonDS-Link (melonds.bin) and read by
 // Dashboard-Link. Format: docs/pc-activity.md in the 3DS-Link repository.
 
 #pragma once
@@ -21,7 +21,12 @@ void Pause();
 /// The game ended: the session is closed.
 void End();
 
-/// The folder (created when needed).
+/// %APPDATA%\3DS-Link\activity (created when needed): pc-<id> for each PC (this one writes
+/// only its own), 3ds-<console id> for each 3DS.
 std::string Folder();
+
+/// Writes dashboard.html (Dashboard-Link with everything in "activity" inside) next to
+/// "activity" and opens it in the browser. Returns an error text, empty when it worked.
+std::string OpenDashboard();
 
 } // namespace Link::Activity
