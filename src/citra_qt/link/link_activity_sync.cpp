@@ -141,14 +141,15 @@ bool ScanRemote(const Transport& t, Folders& out) {
     return true;
 }
 
-bool ReadRemote(const Transport& t, const std::string& path, uint64_t size,
-                std::vector<uint8_t>& data) {
+/// the bytes from `from` to `to` of a file on the 3DS
+bool ReadTail(const Transport& t, const std::string& path, uint64_t from, uint64_t to,
+              std::vector<uint8_t>& data) {
     data.clear();
     std::vector<uint8_t> in, resp;
-    while (data.size() < size) {
+    while (from + data.size() < to) {
         LinkReadReq r = {};
-        r.offset = data.size();
-        r.length = static_cast<uint32_t>(std::min<uint64_t>(kChunk, size - data.size()));
+        r.offset = from + data.size();
+        r.length = static_cast<uint32_t>(std::min<uint64_t>(kChunk, to - from - data.size()));
         in.resize(sizeof(r));
         std::memcpy(in.data(), &r, sizeof(r));
         in.insert(in.end(), path.begin(), path.end());
@@ -159,6 +160,11 @@ bool ReadRemote(const Transport& t, const std::string& path, uint64_t size,
         data.insert(data.end(), resp.begin(), resp.end());
     }
     return true;
+}
+
+bool ReadRemote(const Transport& t, const std::string& path, uint64_t size,
+                std::vector<uint8_t>& data) {
+    return ReadTail(t, path, 0, size, data);
 }
 
 /// written next to it as "<file>.part" and swapped in: a cut connection leaves the old file
@@ -269,6 +275,7 @@ bool WriteLocal(const fs::path& p, const std::vector<uint8_t>& data, const std::
 
 struct Count {
     int up = 0, down = 0, failed = 0, removed = 0;
+    bool stopped = false; // a game started: the rest later
 };
 
 /// which files of a folder to bring over: missing or of another size; the ones that do not
@@ -344,6 +351,10 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
             }
         }
         for (const std::string& name : up) {
+            if (c.busy && c.busy()) {
+                n.stopped = true;
+                break;
+            }
             if (ReadLocal(P(c.root) / P(f) / P(name), data) &&
                 WriteRemote(t, std::string(kRemoteRoot) + "/" + f + "/" + name, data)) {
                 n.up++;
@@ -351,10 +362,45 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 n.failed++;
             }
         }
+        // the icon database only changes with its index: the big one (several MB) only
+        // when the small one differs
+        const bool icons_wanted = std::find(down.begin(), down.end(), "idb.dat") != down.end();
+        if (r.count("idbt.dat") && r.count("idb.dat") && (icons_wanted || (f == own_3ds && may_down))) {
+            std::vector<uint8_t> local_idbt;
+            const bool same =
+                ReadRemote(t, std::string(kRemoteRoot) + "/" + f + "/idbt.dat", r.at("idbt.dat"), data) &&
+                l.count("idb.dat") && l.at("idb.dat") == r.at("idb.dat") &&
+                ReadLocal(P(c.root) / P(f) / P("idbt.dat"), local_idbt) && local_idbt == data;
+            down.erase(std::remove(down.begin(), down.end(), "idb.dat"), down.end());
+            down.erase(std::remove(down.begin(), down.end(), "idbt.dat"), down.end());
+            if (!same) {
+                down.push_back("idbt.dat");
+                down.push_back("idb.dat");
+            }
+        }
         for (const std::string& name : down) {
+            if (c.busy && c.busy()) {
+                n.stopped = true;
+                break;
+            }
             const auto it = r.find(name);
-            if (ReadRemote(t, std::string(kRemoteRoot) + "/" + f + "/" + name, it->second, data) &&
-                WriteLocal(P(c.root) / P(f) / P(name), data, c.tag)) {
+            const std::string remote = std::string(kRemoteRoot) + "/" + f + "/" + name;
+            const fs::path local = P(c.root) / P(f) / P(name);
+            // the play log only grows: only what is new
+            const auto have = l.find(name);
+            if (name == "playhistory.bin" && have != l.end() && have->second >= 16 &&
+                it->second > have->second) {
+                std::vector<uint8_t> old;
+                if (ReadLocal(local, old) && old.size() == have->second &&
+                    ReadTail(t, remote, have->second, it->second, data)) {
+                    old.insert(old.end(), data.begin(), data.end());
+                    if (WriteLocal(local, old, c.tag)) {
+                        n.down++;
+                        continue;
+                    }
+                }
+            }
+            if (ReadRemote(t, remote, it->second, data) && WriteLocal(local, data, c.tag)) {
                 n.down++;
             } else {
                 n.failed++;
@@ -399,6 +445,9 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
     const int64_t now = NowMs();
     if (g_unsupported || now < g_next || c.pc_id.size() != 16) {
         return log;
+    }
+    if (c.busy && c.busy()) {
+        return log; // a game runs here: after it (its end marks a change anyway)
     }
     std::vector<uint8_t> in = {static_cast<uint8_t>(LINK_ACT_HELLO)}, resp;
     in.insert(in.end(), c.pc_id.begin(), c.pc_id.end());
@@ -456,7 +505,10 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
     }
     Count n;
     Exchange(t, c, (flags & LINK_ACT_COPYALL) != 0, own_3ds, blocked, n, log);
-    if (n.failed > 0) {
+    if (n.stopped) {
+        log.push_back("play time: a game started - the rest after it");
+        g_next = now + 5000; // waits for the game (busy) and goes on then
+    } else if (n.failed > 0) {
         log.push_back("play time: " + std::to_string(n.failed) + " files failed - again in a moment");
         g_next = now + 60000;
     } else {

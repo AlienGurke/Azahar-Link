@@ -24,6 +24,9 @@ struct Config {
     std::string pc_name;   ///< shown on the 3DS
     bool send_to_3ds = true; ///< "Send play time to the 3DS"
     std::string tag;       ///< "azahar" / "melonds" (several emulators connected at once)
+    /// true while a game runs here: then nothing is exchanged (it would take WiFi and the
+    /// connection from the game) - checked again between files
+    std::function<bool()> busy;
 };
 
 /// a new connection: asked and compared again
@@ -33,8 +36,8 @@ void Reset();
 uint64_t ConsoleId();
 /// something changed on this PC (a game ended): exchanged again soon
 void MarkDirty();
-/// From the connection thread, as often as it likes (it waits by itself). Returns lines for
-/// the log.
+/// From its own thread while connected (not the one asking for events: a transfer may take
+/// a while), as often as it likes - it waits by itself. Returns lines for the log.
 std::vector<std::string> Step(const Transport& t, const Config& c);
 
 } // namespace Link::ActivitySync

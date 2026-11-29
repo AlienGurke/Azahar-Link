@@ -1931,6 +1931,30 @@ void Client::Worker(std::string host) {
                 }
             }
         });
+        // the play time exchange: its own thread, so a transfer never holds up the events
+        // (a game picked on the 3DS) - and nothing goes while a game runs here
+        std::thread activity_thread([this, &input_run] {
+            Common::SetCurrentThreadName("3DS Link play time");
+            while (input_run && !stop_requested) {
+                if (Activity::Enabled()) {
+                    const Activity::SyncInfo info = Activity::SyncConfig();
+                    ActivitySync::Config cfg;
+                    cfg.root = info.root;
+                    cfg.pc_id = info.pc_id;
+                    cfg.pc_name = info.pc_name;
+                    cfg.send_to_3ds = info.send;
+                    cfg.tag = "azahar";
+                    cfg.busy = [] { return Activity::PlayingTid() != 0; };
+                    for (const std::string& line : ActivitySync::Step(
+                             [this](uint16_t cmd, const std::vector<uint8_t>& in, uint16_t& st,
+                                    std::vector<uint8_t>& out) { return Raw(cmd, in, st, out); },
+                             cfg)) {
+                        Log(line);
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            }
+        });
         while (!stop_requested) {
             const int64_t t = NowMs();
             if (t - last_hello >= 1000) {
@@ -1981,23 +2005,6 @@ void Client::Worker(std::string host) {
                         }
                     }
                 }
-                // the play time: exchanged with the 3DS (it waits by itself between times)
-                if (Activity::Enabled()) {
-                    const Activity::SyncInfo info = Activity::SyncConfig();
-                    ActivitySync::Config cfg;
-                    cfg.root = info.root;
-                    cfg.pc_id = info.pc_id;
-                    cfg.pc_name = info.pc_name;
-                    cfg.send_to_3ds = info.send;
-                    cfg.tag = "azahar";
-                    for (const std::string& line : ActivitySync::Step(
-                             [this](uint16_t cmd, const std::vector<uint8_t>& in,
-                                    uint16_t& st, std::vector<uint8_t>& out) {
-                                 return Raw(cmd, in, st, out);
-                             },
-                             cfg)) {
-                        Log(line);
-                    }
                 }
             }
             // closed: it goes to sleep. Drop the connection now and keep knocking,
@@ -2020,6 +2027,7 @@ void Client::Worker(std::string host) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         input_run = false;
+        activity_thread.join();
         input_thread.join();
 
         have_video_addr = false;
