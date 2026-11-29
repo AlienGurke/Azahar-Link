@@ -24,9 +24,9 @@ namespace Link::Activity {
 namespace {
 
 constexpr char kMagic[8] = {'3', 'D', 'S', 'L', 'P', 'C', 'P', 'L'};
-constexpr u32 kVersion = 1;
-constexpr u32 kEntrySize = 24;
-constexpr u16 kFlagWith3ds = 1;  // a 3DS was connected at some point of the session
+constexpr u32 kVersion = 2;
+constexpr u32 kEntrySize = 32; // version 1 had 24 (no console id): such a file is converted
+constexpr u16 kFlagWith3ds = 1;  // played with the 3DS (connected the whole session)
 constexpr u16 kFlagClosed = 2;   // the session ended normally (not cut off by a crash)
 
 using Clock = std::chrono::steady_clock;
@@ -176,9 +176,6 @@ void Update(bool closing) {
     if (!g_open || g_offset < 0) {
         return;
     }
-    if (Get().GetState() == State::Connected) {
-        g_flags |= kFlagWith3ds;
-    }
     if (closing) {
         g_flags |= kFlagClosed;
     }
@@ -191,6 +188,36 @@ void Update(bool closing) {
     f.write(reinterpret_cast<const char*>(&s), 4);
     f.seek(g_offset + 20);
     f.write(reinterpret_cast<const char*>(&g_flags), 2);
+    const u64 console = ActivitySync::ConsoleId();
+    if ((g_flags & kFlagWith3ds) && console != 0) {
+        f.seek(g_offset + 24);
+        f.write(reinterpret_cast<const char*>(&console), 8);
+    }
+}
+
+/// a file of the first version (24-byte entries): the same entries, now with room for the
+/// console (0 = not known)
+bool Convert(QFile& f) {
+    f.seek(12);
+    u32 size = 0;
+    if (f.read(reinterpret_cast<char*>(&size), 4) != 4 || size == kEntrySize) {
+        return true;
+    }
+    if (size < 24) {
+        return false;
+    }
+    f.seek(16);
+    const QByteArray old = f.readAll();
+    QByteArray out(kMagic, 8);
+    out.append(reinterpret_cast<const char*>(&kVersion), 4);
+    out.append(reinterpret_cast<const char*>(&kEntrySize), 4);
+    for (qsizetype o = 0; o + size <= old.size(); o += size) {
+        QByteArray e = old.mid(o, 24);
+        e.append(QByteArray(kEntrySize - 24, '\0'));
+        out.append(e);
+    }
+    f.seek(0);
+    return f.write(out) == out.size() && f.resize(out.size());
 }
 
 /// a new entry at the end of the file (a cut-off last entry is overwritten)
@@ -209,6 +236,9 @@ bool Append(u64 tid) {
         f.write(reinterpret_cast<const char*>(&kVersion), 4);
         f.write(reinterpret_cast<const char*>(&kEntrySize), 4);
     }
+    if (!Convert(f)) {
+        return false;
+    }
     const qint64 count = (f.size() - 16) / kEntrySize;
     g_offset = 16 + count * kEntrySize;
     char e[kEntrySize] = {};
@@ -220,13 +250,44 @@ bool Append(u64 tid) {
     return f.write(e, kEntrySize) == kEntrySize && f.resize(g_offset + kEntrySize);
 }
 
+/// The 3DS came or went while the game runs: the session ends there and a new one begins,
+/// so time with the 3DS counts as the 3DS's and the rest as this PC's.
+bool Split() {
+    const bool with = Get().GetState() == State::Connected;
+    if (!g_open || with == ((g_flags & kFlagWith3ds) != 0)) {
+        return false;
+    }
+    const bool was_running = g_running;
+    g_seconds = SecondsNow();
+    g_running = false;
+    Update(true);
+    g_flags = with ? kFlagWith3ds : 0;
+    g_seconds = 0;
+    if (!Append(g_tid)) {
+        g_open = false;
+        g_offset = -1;
+        return false;
+    }
+    if (was_running) {
+        g_running = true;
+        g_run_start = Clock::now();
+    }
+    return true;
+}
+
 void EnsureTimer() {
     if (g_timer) {
         return;
     }
     g_timer = new QTimer(QCoreApplication::instance());
-    g_timer->setInterval(30000);
-    QObject::connect(g_timer, &QTimer::timeout, [] { Update(false); });
+    g_timer->setInterval(5000);
+    QObject::connect(g_timer, &QTimer::timeout, [] {
+        static int ticks = 0;
+        if (Split() || ++ticks >= 6) {
+            ticks = 0;
+            Update(false);
+        }
+    });
 }
 
 } // namespace
@@ -254,7 +315,8 @@ void NoteIcon(u64 title_id, const std::vector<u8>& smdh) {
     }
     const QString dir = OwnDir() + QStringLiteral("/icons");
     const QString path =
-        dir + QStringLiteral("/%1.smdh").arg(title_id, 16, 16, QLatin1Char('0')).toUpper();
+        dir + QLatin1Char('/') + QStringLiteral("%1").arg(title_id, 16, 16, QLatin1Char('0')).toUpper() +
+        QStringLiteral(".smdh");
     if (QFile::exists(path)) {
         return;
     }
@@ -349,6 +411,7 @@ void Resume(u64 title_id, const std::string& name) {
         }
         g_open = true;
     }
+    Split(); // connected or not changed during a pause
     if (!g_running) {
         g_running = true;
         g_run_start = Clock::now();

@@ -28,6 +28,9 @@ struct Config {
 
 /// a new connection: asked and compared again
 void Reset();
+/// the 3DS this PC is connected to (its console id, 0 = not known / an older 3DS app); a
+/// session played with it counts as its play time in the dashboard
+uint64_t ConsoleId();
 /// something changed on this PC (a game ended): exchanged again soon
 void MarkDirty();
 /// From the connection thread, as often as it likes (it waits by itself). Returns lines for

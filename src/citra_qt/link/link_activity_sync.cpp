@@ -1,6 +1,7 @@
 // Play time exchange between this PC and the 3DS - see link_activity_sync.h
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -25,6 +26,7 @@ using Files = std::map<std::string, uint64_t>;  // path in the folder ("icons/x.
 using Folders = std::map<std::string, Files>;   // "pc-<id>" / "3ds-<id>" -> files
 
 std::mutex g_mutex;
+std::atomic<uint64_t> g_console{0};
 bool g_unsupported = false;
 bool g_dirty = true;
 int64_t g_next = 0;
@@ -372,7 +374,12 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
 
 } // namespace
 
+uint64_t ConsoleId() {
+    return g_console.load();
+}
+
 void Reset() {
+    g_console = 0;
     std::scoped_lock lock{g_mutex};
     g_unsupported = false;
     g_dirty = true;
@@ -421,6 +428,9 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
         for (size_t i = 0, o = 11 + an; i < count && o + 16 <= resp.size(); i++, o += 16) {
             blocked.insert(std::string(reinterpret_cast<const char*>(resp.data() + o), 16));
         }
+    }
+    if (own_3ds.size() == 20 && own_3ds.rfind("3ds-", 0) == 0) {
+        g_console = std::stoull(own_3ds.substr(4), nullptr, 16);
     }
     if (static_cast<int>(state) != g_told) {
         g_told = static_cast<int>(state);
