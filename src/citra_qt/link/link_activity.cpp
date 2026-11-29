@@ -32,6 +32,12 @@ constexpr u16 kFlagClosed = 2;   // the session ended normally (not cut off by a
 using Clock = std::chrono::steady_clock;
 
 bool g_enabled = true;
+std::atomic<u64> g_playing{0};
+std::atomic<int> g_3ds_logs{-1};
+/// how the open session is kept: on this PC, with the 3DS (the 3DS does not note it itself),
+/// or not here at all (the 3DS notes it)
+enum class Mode { Pc, With3ds, OnThe3ds };
+Mode g_mode = Mode::Pc;
 std::atomic<bool> g_send{true};
 bool g_open = false;
 u64 g_tid = 0;
@@ -252,18 +258,35 @@ bool Append(u64 tid) {
 
 /// The 3DS came or went while the game runs: the session ends there and a new one begins,
 /// so time with the 3DS counts as the 3DS's and the rest as this PC's.
+Mode CurrentMode() {
+    if (Get().GetState() != State::Connected) {
+        return Mode::Pc;
+    }
+    // not known yet: nothing is counted for the moment (the answer comes within a second)
+    return g_3ds_logs.load() == 0 ? Mode::With3ds : Mode::OnThe3ds;
+}
+
+/// a new part of the session in the current way (an entry unless the 3DS notes it)
+bool Begin() {
+    g_mode = CurrentMode();
+    g_seconds = 0;
+    g_offset = -1;
+    if (g_mode == Mode::OnThe3ds) {
+        return true;
+    }
+    g_flags = g_mode == Mode::With3ds ? kFlagWith3ds : 0;
+    return Append(g_tid);
+}
+
 bool Split() {
-    const bool with = Get().GetState() == State::Connected;
-    if (!g_open || with == ((g_flags & kFlagWith3ds) != 0)) {
+    if (!g_open || CurrentMode() == g_mode) {
         return false;
     }
     const bool was_running = g_running;
     g_seconds = SecondsNow();
     g_running = false;
     Update(true);
-    g_flags = with ? kFlagWith3ds : 0;
-    g_seconds = 0;
-    if (!Append(g_tid)) {
+    if (!Begin()) {
         g_open = false;
         g_offset = -1;
         return false;
@@ -280,10 +303,10 @@ void EnsureTimer() {
         return;
     }
     g_timer = new QTimer(QCoreApplication::instance());
-    g_timer->setInterval(5000);
+    g_timer->setInterval(1000); // the 3DS coming or going is seen within a second
     QObject::connect(g_timer, &QTimer::timeout, [] {
         static int ticks = 0;
-        if (Split() || ++ticks >= 6) {
+        if (Split() || ++ticks >= 30) {
             ticks = 0;
             Update(false);
         }
@@ -393,7 +416,16 @@ std::string OpenDashboard() {
     return {};
 }
 
+u64 PlayingTid() {
+    return g_playing.load();
+}
+
+void Set3dsLogs(int logs) {
+    g_3ds_logs = logs;
+}
+
 void Resume(u64 title_id, const std::string& name) {
+    g_playing = title_id;
     if (!g_enabled || title_id == 0) {
         return;
     }
@@ -403,10 +435,8 @@ void Resume(u64 title_id, const std::string& name) {
     if (!g_open) {
         EnsurePcFile();
         NoteTitle(title_id, name);
-        g_flags = Get().GetState() == State::Connected ? kFlagWith3ds : 0;
-        g_seconds = 0;
         g_tid = title_id;
-        if (!Append(title_id)) {
+        if (!Begin()) {
             return;
         }
         g_open = true;
@@ -422,6 +452,7 @@ void Resume(u64 title_id, const std::string& name) {
 }
 
 void Pause() {
+    g_playing = 0;
     if (!g_open || !g_running) {
         return;
     }
@@ -434,6 +465,7 @@ void Pause() {
 }
 
 void End() {
+    g_playing = 0;
     if (!g_open) {
         return;
     }

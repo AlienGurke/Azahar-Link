@@ -17,6 +17,12 @@ bool Enabled();
 /// The game runs (first start or after a pause). The same game after a pause goes on in the
 /// same session.
 void Resume(u64 title_id, const std::string& name);
+/// The game running now (0 = none / paused): told to the 3DS (LINK_CMD_PLAYING).
+u64 PlayingTid();
+/// The 3DS's answer: 1 = it notes the game in its own Activity Log (played with the 3DS is the
+/// 3DS's play time - this PC counts nothing then), 0 = this PC counts it, -1 = not known yet.
+void Set3dsLogs(int logs);
+
 /// The game's icon (SMDH): kept in icons/<title id>.smdh (once) for the dashboard.
 void NoteIcon(u64 title_id, const std::vector<u8>& smdh);
 /// Paused: the time stops counting.

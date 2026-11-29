@@ -1801,6 +1801,11 @@ void Client::Worker(std::string host) {
         }
         int64_t last_hello = 0;
         int64_t last_ping = NowMs();
+        // the game running here, told to the 3DS: it notes it itself (then this PC does not)
+        uint64_t playing_sent = ~0ull;
+        int64_t playing_ms = 0;
+        bool playing_unsupported = false;
+        Activity::Set3dsLogs(-1);
         bool lost_by_lid = false;
         // The buttons get their own thread at the highest priority: nothing else (requests
         // to the 3DS that wait for its answer, saves going over) may hold them up even a
@@ -1949,6 +1954,32 @@ void Client::Worker(std::string host) {
                 }
                 if (mii_sync_wanted.exchange(false)) {
                     SyncMiis(true);
+                }
+                if (!playing_unsupported) {
+                    const uint64_t tid = Activity::PlayingTid();
+                    if (tid != playing_sent || t - playing_ms >= 5000) {
+                        if (tid != playing_sent) {
+                            Activity::Set3dsLogs(-1);
+                        }
+                        uint16_t st = 0;
+                        std::vector<uint8_t> ans;
+                        if (Request(LINK_CMD_PLAYING, &tid, 8, st, &ans)) {
+                            if (st == LINK_OK && ans.size() >= 4) {
+                                Activity::Set3dsLogs(ans[0] ? 1 : 0);
+                            } else {
+                                playing_unsupported = true; // an older 3DS app: this PC counts
+                                Activity::Set3dsLogs(0);
+                            }
+                            if (tid != playing_sent && tid != 0) {
+                                Log(fmt::format("play time: {:016X} - {}", tid,
+                                                st == LINK_OK && ans.size() >= 4 && ans[0]
+                                                    ? "the 3DS notes it in its Activity Log"
+                                                    : "counted on this PC (with the 3DS)"));
+                            }
+                            playing_sent = tid;
+                            playing_ms = t;
+                        }
+                    }
                 }
                 // the play time: exchanged with the 3DS (it waits by itself between times)
                 if (Activity::Enabled()) {

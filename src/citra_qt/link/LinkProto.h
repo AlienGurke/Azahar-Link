@@ -162,6 +162,12 @@ enum LinkCommand
                                 under /3ds/3DS-Link/activity; uploads as "<file>.part" swapped
                                 in with REPLACE. LINK_ACT_DONE: the 3DS removes the *.part
                                 leftovers. Older apps: LINK_ERR_BADCMD (no exchange) */
+    LINK_CMD_PLAYING    = 44,/* in: u64 title id of the game the emulator runs now (0 = none;
+                                DS games: 00048004 + game code), sent when it changes and
+                                every few seconds  out: u32 1 = this 3DS notes it in its
+                                Activity Log itself (played with the 3DS = the 3DS's play
+                                time: the PC does not count it), 0 = the PC counts it.
+                                Older apps: LINK_ERR_BADCMD (the PC counts it) */
     LINK_CMD_ARCLISTHASH= 32,/* like LINK_CMD_ARCLIST, but every entry is followed by a
                                 u64 FNV-1a 64 of the file (0 for folders), and the size
                                 is the file's own: one request per folder to see what
