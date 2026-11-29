@@ -239,6 +239,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     });
     play_menu->addSeparator();
     add_check(play_menu, "opt_playtime", "playtime", [](bool on) { Activity::SetEnabled(on); });
+    add_check(play_menu, "opt_playtime_send", "playtime_send", [](bool on) { Activity::SetSend(on); });
 
     // defaults like melonDS Link: the save comes from the 3DS when a game starts and goes
     // back whenever the game saves and when it stops, without questions. Earlier versions

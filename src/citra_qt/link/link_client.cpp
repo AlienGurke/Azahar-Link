@@ -45,6 +45,8 @@ typedef int sock_t;
 #include <QLocale>
 #include <fmt/format.h>
 
+#include "citra_qt/link/link_activity.h"
+#include "citra_qt/link/link_activity_sync.h"
 #include "citra_qt/link/link_client.h"
 #include "citra_qt/link/link_save.h"
 #include "citra_qt/link/lz4/lz4.h"
@@ -454,6 +456,7 @@ std::string Text(const char* key) {
         {"group_pc", {"Picture on the PC", "Bild am PC"}},
         {"group_playtime", {"Play time", "Spielzeit"}},
         {"open_dashboard", {"Open dashboard", "Dashboard öffnen"}},
+        {"opt_playtime_send", {"Send play time to the 3DS", "Spielzeit an den 3DS senden"}},
         {"opt_playtime", {"Record play time on this PC (for Dashboard-Link)",
                           "Spielzeit auf diesem PC erfassen (für Dashboard-Link)"}},
         {"folder_playtime", {"Play time", "Spielzeit"}},
@@ -1726,6 +1729,7 @@ void Client::Worker(std::string host) {
         }
 
         state = State::Connected;
+        ActivitySync::Reset();
         UpdateCapture();
         Log("connected to " + host);
         const std::string name(hello.name, strnlen(hello.name, sizeof(hello.name)));
@@ -1945,6 +1949,24 @@ void Client::Worker(std::string host) {
                 }
                 if (mii_sync_wanted.exchange(false)) {
                     SyncMiis(true);
+                }
+                // the play time: exchanged with the 3DS (it waits by itself between times)
+                if (Activity::Enabled()) {
+                    const Activity::SyncInfo info = Activity::SyncConfig();
+                    ActivitySync::Config cfg;
+                    cfg.root = info.root;
+                    cfg.pc_id = info.pc_id;
+                    cfg.pc_name = info.pc_name;
+                    cfg.send_to_3ds = info.send;
+                    cfg.tag = "azahar";
+                    for (const std::string& line : ActivitySync::Step(
+                             [this](uint16_t cmd, const std::vector<uint8_t>& in,
+                                    uint16_t& st, std::vector<uint8_t>& out) {
+                                 return Raw(cmd, in, st, out);
+                             },
+                             cfg)) {
+                        Log(line);
+                    }
                 }
             }
             // closed: it goes to sleep. Drop the connection now and keep knocking,

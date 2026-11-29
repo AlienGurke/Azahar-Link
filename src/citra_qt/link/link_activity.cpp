@@ -1,5 +1,6 @@
 // Play time on this PC - see link_activity.h
 
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <QCoreApplication>
@@ -15,6 +16,7 @@
 #include <QTextStream>
 #include <QTimer>
 #include "citra_qt/link/link_activity.h"
+#include "citra_qt/link/link_activity_sync.h"
 #include "citra_qt/link/link_client.h"
 
 namespace Link::Activity {
@@ -30,6 +32,7 @@ constexpr u16 kFlagClosed = 2;   // the session ended normally (not cut off by a
 using Clock = std::chrono::steady_clock;
 
 bool g_enabled = true;
+std::atomic<bool> g_send{true};
 bool g_open = false;
 u64 g_tid = 0;
 qint64 g_offset = -1;          // of the open session's entry in the file
@@ -245,6 +248,46 @@ std::string Folder() {
     return dir.toStdString();
 }
 
+void NoteIcon(u64 title_id, const std::vector<u8>& smdh) {
+    if (!g_enabled || title_id == 0 || smdh.size() < 0x36C0) {
+        return;
+    }
+    const QString dir = OwnDir() + QStringLiteral("/icons");
+    const QString path =
+        dir + QStringLiteral("/%1.smdh").arg(title_id, 16, 16, QLatin1Char('0')).toUpper();
+    if (QFile::exists(path)) {
+        return;
+    }
+    QDir().mkpath(dir);
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(reinterpret_cast<const char*>(smdh.data()), 0x36C0);
+    }
+}
+
+void SetSend(bool on) {
+    g_send = on;
+}
+
+SyncInfo SyncConfig() {
+    EnsurePcFile();
+    SyncInfo s;
+    s.root = Folder();
+    s.pc_id = PcId().toStdString();
+    s.send = g_send;
+    s.pc_name = QSysInfo::machineHostName().toStdString();
+    QFile f(OwnDir() + QStringLiteral("/pc.txt"));
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        while (!f.atEnd()) {
+            const QString line = QString::fromUtf8(f.readLine()).trimmed();
+            if (line.startsWith(QStringLiteral("name=")) && line.size() > 5) {
+                s.pc_name = line.mid(5).toStdString();
+            }
+        }
+    }
+    return s;
+}
+
 std::string OpenDashboard() {
     QFile tpl(QStringLiteral(":/link/dashboard.html"));
     if (!tpl.open(QIODevice::ReadOnly)) {
@@ -331,6 +374,7 @@ void End() {
     if (!g_open) {
         return;
     }
+    ActivitySync::MarkDirty(); // to the 3DS soon
     g_seconds = SecondsNow();
     g_running = false;
     Update(true);

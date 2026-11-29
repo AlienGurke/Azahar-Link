@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include "common/common_types.h"
 
 namespace Link::Activity {
@@ -16,6 +17,8 @@ bool Enabled();
 /// The game runs (first start or after a pause). The same game after a pause goes on in the
 /// same session.
 void Resume(u64 title_id, const std::string& name);
+/// The game's icon (SMDH): kept in icons/<title id>.smdh (once) for the dashboard.
+void NoteIcon(u64 title_id, const std::vector<u8>& smdh);
 /// Paused: the time stops counting.
 void Pause();
 /// The game ended: the session is closed.
@@ -28,5 +31,15 @@ std::string Folder();
 /// Writes dashboard.html (Dashboard-Link with everything in "activity" inside) next to
 /// "activity" and opens it in the browser. Returns an error text, empty when it worked.
 std::string OpenDashboard();
+
+/// "Send play time to the 3DS" (on by default): this PC's folder goes to the 3DS when it
+/// is connected (link_activity_sync.h)
+void SetSend(bool on);
+/// what the exchange with the 3DS needs to know about this PC
+struct SyncInfo {
+    std::string root, pc_id, pc_name;
+    bool send = true;
+};
+SyncInfo SyncConfig();
 
 } // namespace Link::Activity

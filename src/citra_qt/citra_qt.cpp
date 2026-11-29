@@ -2793,6 +2793,14 @@ void GMainWindow::OnResumeGame(bool first_start) {
     play_time_manager->Start();
     // 3DS Link: the play time on this PC for Dashboard-Link
     Link::Activity::Resume(game_title_id, game_title.toStdString());
+    {
+        // and its icon (once), so the dashboard shows it like the 3DS does
+        std::vector<u8> smdh;
+        if (system.IsPoweredOn() &&
+            system.GetAppLoader().ReadIcon(smdh, true) == Loader::ResultStatus::Success) {
+            Link::Activity::NoteIcon(game_title_id, smdh);
+        }
+    }
 
     if (first_start) {
 #ifdef ENABLE_DISCORD_RPC

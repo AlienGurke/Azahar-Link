@@ -195,6 +195,11 @@ public:
     }
     /// Title ids installed on the SD card and on the game card.
     bool Titles(std::vector<uint64_t>& sd, std::vector<uint64_t>& card, uint16_t& status);
+    /// any request (the play time exchange uses the SD card commands)
+    bool Raw(uint16_t cmd, const std::vector<uint8_t>& in, uint16_t& status,
+             std::vector<uint8_t>& out) {
+        return Request(cmd, in.data(), static_cast<uint32_t>(in.size()), status, &out);
+    }
 
     /// The user turned the picture on the 3DS off (setting in the 3DS app).
     bool VideoWanted() const {

@@ -151,6 +151,17 @@ enum LinkCommand
                                 TAB name - the game list of Azahar for the 3DS tab.
                                 Picking one sends LINK_EVENT_LAUNCH with the path as ROM
                                 path and the title id as romSize.  out: - */
+    LINK_CMD_ACTIVITY   = 43,/* the play time exchange (docs/pc-activity.md). in: u8 LINK_ACT_*.
+                                LINK_ACT_HELLO + 16 hex digits PC id + u8 length + UTF-8
+                                PC name  out: u32 LINK_ACT_MINE/FOREIGN/ASKING/LATER (ASKING:
+                                the 3DS asks the user now - ask again in a few s), u32
+                                LINK_ACT_COPYALL / LINK_ACT_BUSY, u8 length + this console's
+                                folder ("3ds-<id>"), u16 count + 16 hex digits each: PCs that
+                                exchange nothing (their copies are not passed on).
+                                The files go with LINK_CMD_LISTDIR / READ / WRITE / REPLACE
+                                under /3ds/3DS-Link/activity; uploads as "<file>.part" swapped
+                                in with REPLACE. LINK_ACT_DONE: the 3DS removes the *.part
+                                leftovers. Older apps: LINK_ERR_BADCMD (no exchange) */
     LINK_CMD_ARCLISTHASH= 32,/* like LINK_CMD_ARCLIST, but every entry is followed by a
                                 u64 FNV-1a 64 of the file (0 for folders), and the size
                                 is the file's own: one request per folder to see what
@@ -158,6 +169,14 @@ enum LinkCommand
 };
 
 #define LINK_ARCZ_MAX_CHUNK (192u * 1024u)
+#define LINK_ACT_HELLO      1u
+#define LINK_ACT_DONE       2u
+#define LINK_ACT_ASKING     0u
+#define LINK_ACT_MINE       1u
+#define LINK_ACT_FOREIGN    2u
+#define LINK_ACT_LATER      3u
+#define LINK_ACT_COPYALL    1u   /* "Copy all data to my PCs" is on */
+#define LINK_ACT_BUSY       2u   /* the 3DS is just updating its own folder: try again soon */
 #define LINK_FNV64_INIT     0xCBF29CE484222325ull
 #define LINK_FNV64_PRIME    0x00000100000001B3ull
 /* LINK_CMD_ARC*: when the archive or path cannot be opened, the answer carries the
