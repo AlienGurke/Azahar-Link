@@ -2005,7 +2005,6 @@ void Client::Worker(std::string host) {
                         }
                     }
                 }
-                }
             }
             // closed: it goes to sleep. Drop the connection now and keep knocking,
             // so it is back as soon as the 3DS is opened again. (Not if it stays awake:

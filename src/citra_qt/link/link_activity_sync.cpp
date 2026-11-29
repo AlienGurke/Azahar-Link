@@ -384,23 +384,23 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 break;
             }
             const auto it = r.find(name);
-            const std::string remote = std::string(kRemoteRoot) + "/" + f + "/" + name;
-            const fs::path local = P(c.root) / P(f) / P(name);
+            const std::string rpath = std::string(kRemoteRoot) + "/" + f + "/" + name;
+            const fs::path lpath = P(c.root) / P(f) / P(name);
             // the play log only grows: only what is new
             const auto have = l.find(name);
             if (name == "playhistory.bin" && have != l.end() && have->second >= 16 &&
                 it->second > have->second) {
                 std::vector<uint8_t> old;
-                if (ReadLocal(local, old) && old.size() == have->second &&
-                    ReadTail(t, remote, have->second, it->second, data)) {
+                if (ReadLocal(lpath, old) && old.size() == have->second &&
+                    ReadTail(t, rpath, have->second, it->second, data)) {
                     old.insert(old.end(), data.begin(), data.end());
-                    if (WriteLocal(local, old, c.tag)) {
+                    if (WriteLocal(lpath, old, c.tag)) {
                         n.down++;
                         continue;
                     }
                 }
             }
-            if (ReadRemote(t, remote, it->second, data) && WriteLocal(local, data, c.tag)) {
+            if (ReadRemote(t, rpath, it->second, data) && WriteLocal(lpath, data, c.tag)) {
                 n.down++;
             } else {
                 n.failed++;
