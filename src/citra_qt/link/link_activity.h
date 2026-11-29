@@ -21,7 +21,10 @@ void Resume(u64 title_id, const std::string& name);
 u64 PlayingTid();
 /// The 3DS's answer: 1 = it notes the game in its own Activity Log (played with the 3DS is the
 /// 3DS's play time - this PC counts nothing then), 0 = this PC counts it, -1 = not known yet.
-void Set3dsLogs(int logs);
+/// The answer belongs to that game (an answer for another one does not count); kEveryGame:
+/// for all (an older 3DS app that does not note games: this PC counts them).
+constexpr u64 kEveryGame = ~0ull;
+void Set3dsLogs(u64 title_id, int logs);
 
 /// The game's icon (SMDH): kept in icons/<title id>.smdh (once) for the dashboard.
 void NoteIcon(u64 title_id, const std::vector<u8>& smdh);

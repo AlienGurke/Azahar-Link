@@ -34,6 +34,7 @@ using Clock = std::chrono::steady_clock;
 bool g_enabled = true;
 std::atomic<u64> g_playing{0};
 std::atomic<int> g_3ds_logs{-1};
+std::atomic<u64> g_logs_tid{0}; // the game the answer is for
 /// how the open session is kept: on this PC, with the 3DS (the 3DS does not note it itself),
 /// or not here at all (the 3DS notes it)
 enum class Mode { Pc, With3ds, OnThe3ds };
@@ -262,7 +263,11 @@ Mode CurrentMode() {
     if (Get().GetState() != State::Connected) {
         return Mode::Pc;
     }
-    // not known yet: nothing is counted for the moment (the answer comes within a second)
+    // not known yet (or an answer for another game): nothing is counted for the moment - the
+    // answer comes within a second
+    if (g_logs_tid.load() != g_tid && g_logs_tid.load() != kEveryGame) {
+        return Mode::OnThe3ds;
+    }
     return g_3ds_logs.load() == 0 ? Mode::With3ds : Mode::OnThe3ds;
 }
 
@@ -285,6 +290,14 @@ bool Split() {
     const bool was_running = g_running;
     g_seconds = SecondsNow();
     g_running = false;
+    if (g_offset >= 0 && g_seconds == 0) {
+        // nothing played in that part: its entry goes again
+        QFile f(FileName());
+        if (f.open(QIODevice::ReadWrite) && f.size() == g_offset + kEntrySize) {
+            f.resize(g_offset);
+        }
+        g_offset = -1;
+    }
     Update(true);
     if (!Begin()) {
         g_open = false;
@@ -420,8 +433,9 @@ u64 PlayingTid() {
     return g_playing.load();
 }
 
-void Set3dsLogs(int logs) {
+void Set3dsLogs(u64 title_id, int logs) {
     g_3ds_logs = logs;
+    g_logs_tid = title_id;
 }
 
 void Resume(u64 title_id, const std::string& name) {

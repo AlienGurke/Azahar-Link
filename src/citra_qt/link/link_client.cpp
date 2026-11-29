@@ -1805,7 +1805,7 @@ void Client::Worker(std::string host) {
         uint64_t playing_sent = ~0ull;
         int64_t playing_ms = 0;
         bool playing_unsupported = false;
-        Activity::Set3dsLogs(-1);
+        Activity::Set3dsLogs(0, -1);
         bool lost_by_lid = false;
         // The buttons get their own thread at the highest priority: nothing else (requests
         // to the 3DS that wait for its answer, saves going over) may hold them up even a
@@ -1982,17 +1982,16 @@ void Client::Worker(std::string host) {
                 if (!playing_unsupported) {
                     const uint64_t tid = Activity::PlayingTid();
                     if (tid != playing_sent || t - playing_ms >= 5000) {
-                        if (tid != playing_sent) {
-                            Activity::Set3dsLogs(-1);
-                        }
                         uint16_t st = 0;
                         std::vector<uint8_t> ans;
                         if (Request(LINK_CMD_PLAYING, &tid, 8, st, &ans)) {
                             if (st == LINK_OK && ans.size() >= 4) {
-                                Activity::Set3dsLogs(ans[0] ? 1 : 0);
+                                if (tid != 0) {
+                                    Activity::Set3dsLogs(tid, ans[0] ? 1 : 0);
+                                }
                             } else {
                                 playing_unsupported = true; // an older 3DS app: this PC counts
-                                Activity::Set3dsLogs(0);
+                                Activity::Set3dsLogs(Activity::kEveryGame, 0);
                             }
                             if (tid != playing_sent && tid != 0) {
                                 Log(fmt::format("play time: {:016X} - {}", tid,
