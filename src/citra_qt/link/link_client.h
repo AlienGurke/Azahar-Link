@@ -15,6 +15,7 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <future>
@@ -256,6 +257,8 @@ private:
     void PackTilePackets(std::vector<std::vector<uint8_t>>& packets,
                          std::vector<std::vector<uint16_t>>& packet_tiles);
     void SendH264(const std::vector<uint16_t>& frame, uint32_t mode);
+    void H264SendLoop();
+    void StopH264Sender();
     void VideoStats(int64_t now);
     void CalibrateColors();
     void LogRoundTrip(const std::vector<uint8_t>& out);
@@ -296,6 +299,24 @@ private:
     bool tile_lz4x = false;           // ... with the packed size in the packet (MDFX)
     bool top_ok = false;              // the 3DS can show the top screen (H.264, LINK_VIDCAP_TOP)
     uint32_t h264_mode = 0;           // the encoder is open for this picture (LinkCapture::Mode*)
+    // H.264: the packets of a frame go out (paced) from their own thread while the next
+    // frame is converted and encoded. One frame may wait while one goes out.
+    std::thread h264_send_thread;
+    std::mutex h264_send_mutex;
+    std::condition_variable h264_send_cv;
+    std::vector<std::vector<uint8_t>> h264_send_job;
+    uint8_t h264_send_to[16] = {};
+    double h264_send_pace = 3.0e6;
+    bool h264_send_has_job = false, h264_send_quit = false;
+    std::atomic<bool> h264_send_abort{false};
+    int64_t h264_send_end_us = 0;     // when the frames handed over will all be out (estimate)
+    // statistics (every 10 s): ms making the YUV picture, encoding, waiting for the sender
+    double stats_conv_ms = 0, stats_enc_ms = 0, stats_wait_ms = 0, stats_enc_max_ms = 0;
+    // the colours for the YUV picture, per RGB565 value (made anew when color_matrix changes)
+    std::vector<uint8_t> yuv_lut_y;
+    std::vector<int32_t> yuv_lut_u, yuv_lut_v;
+    float yuv_lut_matrix[3][4] = {};
+    int32_t yuv_lut_k13 = 0, yuv_lut_k23 = 0;
     int h264_profile = -1;            // ... with this top_quality
     // the top screen at 30 instead of 60 pictures a second while the WiFi does not keep up
     bool h264_half = false;

@@ -2242,6 +2242,69 @@ void Client::VideoWorker() {
             }
         }
     }
+    StopH264Sender();
+}
+
+void Client::StopH264Sender() {
+    if (!h264_send_thread.joinable()) {
+        return;
+    }
+    {
+        std::scoped_lock lock{h264_send_mutex};
+        h264_send_quit = true;
+        h264_send_abort = true;
+    }
+    h264_send_cv.notify_all();
+    h264_send_thread.join();
+    h264_send_quit = false;
+    h264_send_abort = false;
+    h264_send_has_job = false;
+    h264_send_job.clear();
+}
+
+// Sends the packets of each frame handed over, spread out at the pace given with it (the
+// 3DS WiFi does not like bursts). Meanwhile the video thread makes the next frame.
+void Client::H264SendLoop() {
+    for (;;) {
+        std::vector<std::vector<uint8_t>> job;
+        sockaddr_in to;
+        double pace;
+        {
+            std::unique_lock lock{h264_send_mutex};
+            h264_send_cv.wait(lock, [this] { return h264_send_has_job || h264_send_quit; });
+            if (h264_send_quit) {
+                return;
+            }
+            job = std::move(h264_send_job);
+            h264_send_job.clear();
+            std::memcpy(&to, h264_send_to, sizeof(to));
+            pace = h264_send_pace;
+            h264_send_has_job = false;
+        }
+        h264_send_cv.notify_all(); // the slot is free for the next frame
+        const auto t0 = std::chrono::steady_clock::now();
+        size_t sent_bytes = 0;
+        for (const auto& pk : job) {
+            if (h264_send_abort) {
+                break;
+            }
+            {
+                std::scoped_lock lock{udp_mutex};
+                if (udp_sock == -1) {
+                    break;
+                }
+                sendto(static_cast<sock_t>(udp_sock), reinterpret_cast<const char*>(pk.data()),
+                       static_cast<int>(pk.size()), 0, reinterpret_cast<sockaddr*>(&to),
+                       sizeof(to));
+            }
+            sent_bytes += pk.size();
+            const auto due = t0 + std::chrono::microseconds(
+                                      static_cast<long long>(sent_bytes * 1e6 / pace));
+            while (std::chrono::steady_clock::now() < due && !h264_send_abort) {
+                std::this_thread::yield();
+            }
+        }
+    }
 }
 
 // How long the 3DS takes to confirm a packet. The shortest of the last seconds is the
@@ -3219,8 +3282,14 @@ void Client::VideoStats(int64_t now) {
         Log(fmt::format("video: {} {:.1f} frames/s, {:.1f} KB per frame, {:.0f} KB/s, {:.1f} % lost{}",
                         h264_capable ? "H.264" : "tiles", stats_frames / secs,
                         stats_bytes / 1024.0 / stats_frames, stats_bytes / 1024.0 / secs, loss,
-                        h264_capable ? fmt::format(", {} key frames ({} asked for by the 3DS), target {} kbit/s, sent at {:.2f} MB/s",
-                                                   stats_keys, stats_key_asks, h264_bitrate / 1000, h264_pace / 1e6)
+                        h264_capable ? fmt::format(", {} key frames ({} asked for by the 3DS), target {} kbit/s, sent at {:.2f} MB/s; "
+                                                   "a frame: picture {:.1f} ms, encoding {:.1f} ms ({:.1f} at most), waiting for the sender {:.1f} ms; "
+                                                   "Azahar pictures skipped {}{}",
+                                                   stats_keys, stats_key_asks, h264_bitrate / 1000, h264_pace / 1e6,
+                                                   stats_frames ? stats_conv_ms / stats_frames : 0.0,
+                                                   stats_frames ? stats_enc_ms / stats_frames : 0.0, stats_enc_max_ms,
+                                                   stats_frames ? stats_wait_ms / stats_frames : 0.0, stats_skipped,
+                                                   h264_half ? ", top screen at 30 a second" : "")
                                      : fmt::format(", rate {:.0f} KB/s", budget_bytes / 1024)));
         if (!h264_capable) {
             std::vector<uint8_t> out;
@@ -3335,6 +3404,7 @@ void Client::VideoStats(int64_t now) {
     stats_since = now;
     std::fill(std::begin(stats_src_gaps), std::end(stats_src_gaps), 0u);
     stats_send_ms = stats_send_max_ms = stats_encode_ms = 0;
+    stats_conv_ms = stats_enc_ms = stats_wait_ms = stats_enc_max_ms = 0;
     stats_cmp_raw = stats_cmp_lz4 = stats_cmp_zstd1 = stats_cmp_zstd9 = 0;
     stats_skipped = 0;
     stats_frames = stats_bytes = stats_keys = stats_key_asks = stats_received = stats_lost = 0;
@@ -3348,16 +3418,16 @@ namespace {
 // wide with the right eye in the right half; without the bottom screen 240 high) the coded
 // picture is 240 wide: the top framebuffer (400 rows; the right eye's 400 after it), then
 // the bottom one (320 rows) - see CodedHeight.
-void ToRotatedI420(const std::vector<uint16_t>& src, uint32_t mode, std::vector<uint8_t>& yuv,
-                   const float (&m)[3][4]) {
-    const bool tall = (mode & CaptureMode::ModeTop) != 0;
-    const int sw = static_cast<int>(CaptureMode::WidthOf(mode));
-    const int top_rows = !tall ? 0 : (mode & CaptureMode::ModeStereo) ? 800 : 400;
-    const int W = LINK_H264_WIDTH, H = CodedHeight(mode);
-    yuv.resize(W * H * 3 / 2);
-    uint8_t* Y = yuv.data();
-    uint8_t* U = Y + W * H;
-    uint8_t* V = U + (W / 2) * (H / 2);
+struct YuvLut {
+    const uint8_t* y;  // Y per RGB565 value
+    const int32_t* u;  // the U and V sums before the constant (fixed point, 16 bits)
+    const int32_t* v;
+    int32_t k13, k23;  // the constants of U and V (+0.5 for rounding)
+};
+
+// the tables for ToRotatedI420: `m` as there (BT.601 TV range, see color_matrix)
+void BuildYuvLut(const float (&m)[3][4], std::vector<uint8_t>& ly, std::vector<int32_t>& lu,
+                 std::vector<int32_t>& lv, int32_t& k13, int32_t& k23) {
     // fixed point (16 bits after the point), +0.5 for rounding
     int k[3][4];
     for (int i = 0; i < 3; i++) {
@@ -3366,37 +3436,66 @@ void ToRotatedI420(const std::vector<uint16_t>& src, uint32_t mode, std::vector<
         }
         k[i][3] = static_cast<int>(m[i][3] * 65536.0f) + 32768;
     }
+    ly.resize(65536);
+    lu.resize(65536);
+    lv.resize(65536);
+    for (int p = 0; p < 65536; p++) {
+        const int R = ((p >> 11) & 31) * 255 / 31;
+        const int G = ((p >> 5) & 63) * 255 / 63;
+        const int B = (p & 31) * 255 / 31;
+        const int y = (k[0][0] * R + k[0][1] * G + k[0][2] * B + k[0][3]) >> 16;
+        ly[p] = static_cast<uint8_t>(y < 0 ? 0 : y > 255 ? 255 : y);
+        lu[p] = k[1][0] * R + k[1][1] * G + k[1][2] * B;
+        lv[p] = k[2][0] * R + k[2][1] * G + k[2][2] * B;
+    }
+    k13 = k[1][3];
+    k23 = k[2][3];
+}
+
+// With the top screen (`src` 400 x 480: top above, bottom below 40 pixels in; stereo 800
+// wide with the right eye in the right half; without the bottom screen 240 high) the coded
+// picture is 240 wide: the top framebuffer (400 rows; the right eye's 400 after it), then
+// the bottom one (320 rows) - see CodedHeight. U and V: the average of each 2x2 block.
+void ToRotatedI420(const std::vector<uint16_t>& src, uint32_t mode, std::vector<uint8_t>& yuv,
+                   const YuvLut& t) {
+    const bool tall = (mode & CaptureMode::ModeTop) != 0;
+    const int sw = tall ? static_cast<int>(CaptureMode::WidthOf(mode)) : kWidth;
+    const int top_rows = !tall ? 0 : (mode & CaptureMode::ModeStereo) ? 800 : 400;
+    const int W = LINK_H264_WIDTH, H = CodedHeight(mode);
+    yuv.resize(W * H * 3 / 2);
+    uint8_t* Y = yuv.data();
+    uint8_t* U = Y + W * H;
+    uint8_t* V = U + (W / 2) * (H / 2);
     const auto clamp8 = [](int v) {
         return static_cast<uint8_t>(v < 0 ? 0 : v > 255 ? 255 : v);
     };
-    const auto rgb = [&](int r, int c, int& R, int& G, int& B) {
-        // the right eye's rows (400-799) come from the right half: x = r there too
-        const uint16_t p = !tall          ? src[(239 - c) * kWidth + r]
-                           : r < top_rows ? src[(239 - c) * sw + r]
-                                          : src[(240 + 239 - c) * sw + 40 + (r - top_rows)];
-        R = ((p >> 11) & 31) * 255 / 31;
-        G = ((p >> 5) & 63) * 255 / 63;
-        B = (p & 31) * 255 / 31;
+    // coded row r, column c = screen x r, y 239 - c: a column of the source, upwards. The
+    // right eye's rows (400-799) come from the right half (x = r there too)
+    const auto column = [&](int r) {
+        return !tall || r < top_rows ? src.data() + 239 * sw + r
+                                     : src.data() + (240 + 239) * sw + 40 + (r - top_rows);
     };
     for (int r = 0; r < H; r += 2) {
+        const uint16_t* a = column(r);
+        const uint16_t* b = column(r + 1);
+        uint8_t* y0 = Y + r * W;
+        uint8_t* y1 = y0 + W;
+        uint8_t* u = U + (r / 2) * (W / 2);
+        uint8_t* v = V + (r / 2) * (W / 2);
         for (int c = 0; c < W; c += 2) {
-            int sr = 0, sg = 0, sb = 0;
-            for (int dy = 0; dy < 2; dy++) {
-                for (int dx = 0; dx < 2; dx++) {
-                    int R, G, B;
-                    rgb(r + dy, c + dx, R, G, B);
-                    Y[(r + dy) * W + c + dx] =
-                        clamp8((k[0][0] * R + k[0][1] * G + k[0][2] * B + k[0][3]) >> 16);
-                    sr += R;
-                    sg += G;
-                    sb += B;
-                }
-            }
-            // the average of the four (x4, so /4 in the shift)
-            U[(r / 2) * (W / 2) + c / 2] =
-                clamp8(((k[1][0] * sr + k[1][1] * sg + k[1][2] * sb) / 4 + k[1][3]) >> 16);
-            V[(r / 2) * (W / 2) + c / 2] =
-                clamp8(((k[2][0] * sr + k[2][1] * sg + k[2][2] * sb) / 4 + k[2][3]) >> 16);
+            const uint16_t p00 = *a, p10 = *b;
+            a -= sw;
+            b -= sw;
+            const uint16_t p01 = *a, p11 = *b;
+            a -= sw;
+            b -= sw;
+            y0[c] = t.y[p00];
+            y0[c + 1] = t.y[p01];
+            y1[c] = t.y[p10];
+            y1[c + 1] = t.y[p11];
+            // the sum of the four (/4 before the constant, as before)
+            u[c / 2] = clamp8(((t.u[p00] + t.u[p01] + t.u[p10] + t.u[p11]) / 4 + t.k13) >> 16);
+            v[c / 2] = clamp8(((t.v[p00] + t.v[p01] + t.v[p10] + t.v[p11]) / 4 + t.k23) >> 16);
         }
     }
 }
@@ -3591,9 +3690,23 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         h264_settled = true;
     }
     h264_last = frame;
-    ToRotatedI420(frame, mode, h264_yuv, color_matrix);
+    if (yuv_lut_y.empty() || std::memcmp(yuv_lut_matrix, color_matrix, sizeof(yuv_lut_matrix)) != 0) {
+        std::memcpy(yuv_lut_matrix, color_matrix, sizeof(yuv_lut_matrix));
+        BuildYuvLut(color_matrix, yuv_lut_y, yuv_lut_u, yuv_lut_v, yuv_lut_k13, yuv_lut_k23);
+    }
+    const auto c0 = std::chrono::steady_clock::now();
+    ToRotatedI420(frame, mode, h264_yuv,
+                  YuvLut{yuv_lut_y.data(), yuv_lut_u.data(), yuv_lut_v.data(), yuv_lut_k13,
+                         yuv_lut_k23});
+    const auto c1 = std::chrono::steady_clock::now();
     bool key = false;
-    if (!h264.Encode(h264_yuv.data(), force, NowMs(), h264_out, key) || h264_out.empty()) {
+    const bool encoded = h264.Encode(h264_yuv.data(), force, NowMs(), h264_out, key);
+    const auto c2 = std::chrono::steady_clock::now();
+    stats_conv_ms += std::chrono::duration<double, std::milli>(c1 - c0).count();
+    const double enc_ms = std::chrono::duration<double, std::milli>(c2 - c1).count();
+    stats_enc_ms += enc_ms;
+    stats_enc_max_ms = std::max(stats_enc_max_ms, enc_ms);
+    if (!encoded || h264_out.empty()) {
         if (force) {
             h264_force_key = true; // try again with the next picture
         }
@@ -3608,9 +3721,9 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         h264_force_key = true; // too big for the 3DS buffer: should never happen
         return;
     }
-    const auto t0 = std::chrono::steady_clock::now();
     size_t sent_bytes = 0;
-    std::vector<uint8_t> pk;
+    std::vector<std::vector<uint8_t>> job;
+    job.reserve(parts + 16);
     // repair packets: the XOR of every 1st/2nd data packet (see LinkProto.h)
     // Reed-Solomon parity: any `groups` lost packets of the frame can be rebuilt on the
     // 3DS. About half extra (small frames: as many as data packets): the losses come in
@@ -3666,32 +3779,52 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
                                           (key ? LINK_FRAME_KEY : 0) | (tall ? LINK_FRAME_TOP : 0) |
                                           ((mode & CaptureMode::ModeStereo) ? LINK_FRAME_STEREO : 0) |
                                           ((mode & CaptureMode::ModeNoBottom) ? LINK_FRAME_NOBOTTOM : 0));
-        pk.resize(sizeof(hdr) + len);
+        std::vector<uint8_t>& pk = job.emplace_back(sizeof(hdr) + len);
         std::memcpy(pk.data(), &hdr, sizeof(hdr));
         std::memcpy(pk.data() + sizeof(hdr),
                     is_parity ? &parity[(i - parts) * LINK_H264_PART] : &h264_out[off], len);
-        {
-            std::scoped_lock lock{udp_mutex};
-            if (udp_sock == -1) {
-                return;
-            }
-            sendto(static_cast<sock_t>(udp_sock), reinterpret_cast<const char*>(pk.data()),
-                   static_cast<int>(pk.size()), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
-        }
-        SentPacket sp;
-        sp.seq = hdr.seq;
-        sp.sent_ms = NowMs();
-        sp.h264 = true;
-        sp.parity = is_parity;
-        sp.frame_end = hdr.seq + static_cast<uint32_t>(parts + groups - 1 - i);
-        in_flight.push_back(std::move(sp));
-        sent_bytes += pk.size();
-        const auto due = t0 + std::chrono::microseconds(
-                                  static_cast<long long>(sent_bytes * 1e6 / kPaceBytesPerSec));
-        while (std::chrono::steady_clock::now() < due && !stop_requested) {
-            std::this_thread::yield();
-        }
     }
+    // hand the frame to the sender thread (waits only while another frame still waits there)
+    if (!h264_send_thread.joinable()) {
+        h264_send_thread = std::thread([this] { H264SendLoop(); });
+    }
+    const auto w0 = std::chrono::steady_clock::now();
+    int64_t start_us;
+    {
+        std::unique_lock lock{h264_send_mutex};
+        h264_send_cv.wait(lock, [this] { return !h264_send_has_job || stop_requested; });
+        if (stop_requested) {
+            return;
+        }
+        const int64_t now_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count();
+        // when it will go out: after the frame being sent now
+        start_us = std::max(now_us, h264_send_end_us);
+        size_t total = 0;
+        for (const auto& pk : job) {
+            total += pk.size();
+        }
+        h264_send_end_us = start_us + static_cast<int64_t>(total * 1e6 / kPaceBytesPerSec);
+        std::memcpy(h264_send_to, &to, sizeof(to));
+        h264_send_pace = kPaceBytesPerSec;
+        for (size_t i = 0; i < job.size(); i++) {
+            sent_bytes += job[i].size();
+            // its receipt is judged from when it actually goes out
+            SentPacket sp;
+            sp.seq = video_seq - static_cast<uint32_t>(job.size() - i);
+            sp.sent_ms = (start_us + static_cast<int64_t>(sent_bytes * 1e6 / kPaceBytesPerSec)) /
+                         1000;
+            sp.h264 = true;
+            sp.parity = i >= parts;
+            sp.frame_end = video_seq - 1;
+            in_flight.push_back(std::move(sp));
+        }
+        h264_send_job = std::move(job);
+        h264_send_has_job = true;
+    }
+    h264_send_cv.notify_all();
+    stats_wait_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count();
     stats_frames++;
     stats_bytes += sent_bytes;
     if (key) {
