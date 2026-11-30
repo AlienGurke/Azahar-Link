@@ -298,6 +298,24 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
         }
         Get().wifi_prio = cur;
     }
+    {
+        // with the top screen on the 3DS too: sharper / balanced / smoother
+        QMenu* tq = add_menu(video_menu, "top_quality");
+        auto* group = new QActionGroup(tq);
+        const int cur = std::clamp(settings->value(QStringLiteral("top_quality"), 1).toInt(), 0, 2);
+        static const char* const keys[3] = {"top_quality_0", "top_quality_1", "top_quality_2"};
+        for (int i = 0; i < 3; i++) {
+            QAction* a = add_action(tq, keys[i]);
+            a->setCheckable(true);
+            a->setChecked(i == cur);
+            group->addAction(a);
+            connect(a, &QAction::triggered, this, [this, i] {
+                settings->setValue(QStringLiteral("top_quality"), i);
+                Get().top_quality = i;
+            });
+        }
+        Get().top_quality = cur;
+    }
 
     // the picture on the PC: black while closed, the 3DS battery and WiFi
     add_check(pc_menu, "opt_blackout", "black_when_closed", [this](bool on) { blackout = on; },

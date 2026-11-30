@@ -28,7 +28,7 @@ bool H264Encoder::Available() {
     return true;
 }
 
-bool H264Encoder::Open(int width, int height, int fps, int bitrate) {
+bool H264Encoder::Open(int width, int height, int fps, int bitrate, int max_qp, bool thorough) {
     Close();
     if (WelsCreateSVCEncoder(&impl->enc) != 0 || !impl->enc) {
         impl->enc = nullptr;
@@ -59,12 +59,12 @@ bool H264Encoder::Open(int width, int height, int fps, int bitrate) {
     p.iNumRefFrame = 1;
     p.eSpsPpsIdStrategy = CONSTANT_ID;
     p.bPrefixNalAddingCtrl = false;
-    p.iComplexityMode = MEDIUM_COMPLEXITY;
+    p.iComplexityMode = thorough ? HIGH_COMPLEXITY : MEDIUM_COMPLEXITY;
     p.iMinQp = 8;
-    // fine detail (text) stays sharp: never coarser than this. With the top screen too (a
-    // picture three times as big, mostly game in motion) the rate control may go coarser,
-    // else it overshoots the rate by far (MK7: ~1.4 MB/s, and 3 % lost on the 3DS WiFi)
-    p.iMaxQp = height > 320 ? 34 : 26;
+    // fine detail (text) stays sharp: never coarser than this (26 for the bottom screen).
+    // With the top screen too the rate control may go coarser, else it overshoots the rate
+    // by far (MK7: ~1.4 MB/s, and 3 % lost on the 3DS WiFi)
+    p.iMaxQp = max_qp;
     SSpatialLayerConfig& l = p.sSpatialLayers[0];
     l.iVideoWidth = width;
     l.iVideoHeight = height;
@@ -163,7 +163,7 @@ H264Encoder::~H264Encoder() = default;
 bool H264Encoder::Available() {
     return false;
 }
-bool H264Encoder::Open(int, int, int, int) {
+bool H264Encoder::Open(int, int, int, int, int, bool) {
     return false;
 }
 void H264Encoder::Close() {}

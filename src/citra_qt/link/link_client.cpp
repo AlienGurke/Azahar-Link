@@ -644,6 +644,10 @@ std::string Text(const char* key) {
         {"wifi_prio", {"WiFi priority of the picture (from the next connect)",
                        "WLAN-Priorität des Bildes (ab der nächsten Verbindung)"}},
         {"wifi_prio_0", {"Picture preferred (default)", "Bild bevorzugt (Standard)"}},
+        {"top_quality", {"With the top picture", "Mit Bild oben"}},
+        {"top_quality_0", {"Sharper", "Schärfer"}},
+        {"top_quality_1", {"Balanced (default)", "Ausgewogen (Standard)"}},
+        {"top_quality_2", {"Smoother (less data)", "Flüssiger (weniger Daten)"}},
         {"wifi_prio_1", {"Picture low", "Bild niedrig"}},
         {"wifi_prio_2", {"Picture normal", "Bild normal"}},
         {"opt_tile20", {"Tiles: 20 pictures a second for 30 fps games too (less even)",
@@ -3395,18 +3399,25 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
     if (frame.size() != static_cast<size_t>(kWidth * kHeight) && !tall) {
         return;
     }
-    if (h264.IsOpen() && tall != h264_tall) {
-        // the top screen came or went: another picture size, a new encoder (key frame)
+    // with the top screen: sharper / balanced / smoother (rate, how coarse, effort)
+    static constexpr int kTopRate[3] = {8'000'000, 6'000'000, 4'000'000};
+    static constexpr int kTopQp[3] = {30, 34, 40};
+    const int profile = tall ? std::clamp(top_quality.load(), 0, 2) : -1;
+    if (h264.IsOpen() && (tall != h264_tall || profile != h264_profile)) {
+        // the top screen came or went, or its setting changed: a new encoder (key frame)
         h264.Close();
         video_resync = true;
     }
     if (video_resync.exchange(false) || !h264.IsOpen()) {
         h264_tall = tall;
+        h264_profile = profile;
         if (tall) {
-            h264_bitrate = std::min(h264_bitrate, 6'000'000);
+            h264_bitrate = std::min(h264_bitrate, kTopRate[profile]);
         }
         if (!h264.IsOpen() &&
-            !h264.Open(LINK_H264_WIDTH, tall ? kTallH : LINK_H264_HEIGHT, 60, h264_bitrate)) {
+            !(tall ? h264.Open(LINK_H264_WIDTH, kTallH, 60, h264_bitrate, kTopQp[profile],
+                               profile == 0)
+                   : h264.Open(LINK_H264_WIDTH, LINK_H264_HEIGHT, 60, h264_bitrate))) {
             Log("video: the H.264 encoder did not start - tiles instead");
             h264_failed = true;
             h264_capable = false;
@@ -3444,8 +3455,10 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         } else if (loss < 0.04) {
             rate += 250'000;
         }
-        // with the top screen at most 6 Mbit/s: the 3DS WiFi lost 3 % at 1.4 MB/s
-        rate = std::clamp(rate, 2'000'000, h264_tall ? 6'000'000 : 8'000'000);
+        // with the top screen at most what its setting allows: the 3DS WiFi lost 3 % at 1.4 MB/s
+        static constexpr int kTopMax[3] = {8'000'000, 6'000'000, 4'000'000};
+        rate = std::clamp(rate, 2'000'000,
+                          h264_tall ? kTopMax[std::clamp(h264_profile, 0, 2)] : 8'000'000);
         if (rate != h264_bitrate) {
             h264_bitrate = rate;
             h264.SetBitrate(rate);

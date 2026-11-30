@@ -135,6 +135,8 @@ public:
     std::atomic<bool> option_system_data{true}; // take missing system data from the 3DS
     std::atomic<bool> option_tile20{false};     // tiles: 20 a second for 30 fps games too
     std::atomic<bool> option_h264{true};        // bottom screen as H.264 on a New 3DS
+    /// with the top screen on the 3DS: 0 sharper, 1 balanced (default), 2 smoother
+    std::atomic<int> top_quality{1};
     std::atomic<int> wifi_prio{0}; // picture's WiFi class: 0 video, 1 background, 2 normal
 
     /// Copies the Mii database (Mii Maker) of the 3DS into Azahar now. It also happens
@@ -294,6 +296,7 @@ private:
     bool tile_lz4x = false;           // ... with the packed size in the packet (MDFX)
     bool top_ok = false;              // the 3DS can show the top screen (H.264, LINK_VIDCAP_TOP)
     bool h264_tall = false;           // the encoder is open for top + bottom (240 x 720)
+    int h264_profile = -1;            // ... with this top_quality
     double lz4_ratio = 0.65;          // tiles: packed size / raw size, recently
     int64_t tiles_sent_ms = 0;        // tiles: when the last frame went out
     uint64_t watch_received = 0, watch_lost = 0; // for spotting stuck receipts
