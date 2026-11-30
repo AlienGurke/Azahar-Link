@@ -147,6 +147,7 @@ private:
         u64 frame{}; // the emulated frame it shows
         bool pending{};
         u32 width{}, height{}; // of the picture in it
+        u32 mode{};            // what it holds (LinkCapture::Mode*)
     };
     Frame link_frame{};
     u32 link_width = 0, link_height = 0; // the size link_frame and the buffers were made for

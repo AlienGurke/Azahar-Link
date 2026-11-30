@@ -453,6 +453,7 @@ typedef struct LINK_PACKED LinkInputPacket
 
 #define LINK_STATUS_CHARGING  (1u << 16)
 #define LINK_STATUS_LIDCLOSED (1u << 17)
+#define LINK_STATUS_SLIDER    (1u << 18)   /* bits 24-31: the 3D slider, 0 (down) - 255 */
 
 /* what a screenshot shows */
 enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SEPARATE = 3, LINK_SHOT_MODES = 4 };
@@ -464,6 +465,8 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
                                       picture wanted, no echo - only the console state */
 #define LINK_INPUT_TOP      32u    /* the 3DS shows the top screen now (its setting is on and
                                       no menu covers it): send it too (LINK_FRAME_TOP) */
+#define LINK_INPUT_NOBOTTOM 64u    /* the bottom picture is off on the 3DS: with LINK_INPUT_TOP
+                                      only the top screen (LINK_FRAME_NOBOTTOM), else nothing */
 #define LINK_INPUT_NEEDKEY  8u     /* H.264: the 3DS lost a frame it could not rebuild and
                                       waits for a key frame (set until one is decoded) */
 
@@ -571,12 +574,19 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_H264_MAGIC     0x3448444Du /* "MDH4" */
 #define LINK_FRAME_KEY      0x8000u
 /* The top screen as well (only if the 3DS reports LINK_VIDCAP_TOP and asks with
-   LINK_INPUT_TOP): the coded picture is LINK_H264_WIDTH x LINK_H264_TALL - the top
-   framebuffer (400 rows, turned like it), then the bottom one (320 rows). Set in every
-   packet of such a frame; a change of size always starts with a key frame. */
+   LINK_INPUT_TOP): the coded picture is LINK_H264_WIDTH wide and as tall as its parts,
+   one after the other, each turned like its framebuffer - the top screen (400 rows; with
+   LINK_FRAME_STEREO the left eye, then the right eye, 400 rows each), then the bottom
+   screen (320 rows; left out with LINK_FRAME_NOBOTTOM). Set in every packet of such a
+   frame; a change of size always starts with a key frame. The packet index then has 11
+   bits (flags & 0x0FFF). */
 #define LINK_FRAME_TOP      0x4000u
-#define LINK_H264_TALL      (400 + 320)
-#define LINK_VIDCAP_TOP     128u     /* H.264: can show the top screen (LINK_FRAME_TOP) */
+#define LINK_FRAME_STEREO   0x2000u  /* the top screen with both eyes (the 3D slider is up) */
+#define LINK_FRAME_NOBOTTOM 0x1000u  /* no bottom screen (it is off on the 3DS) */
+#define LINK_H264_TALL      (400 + 320)            /* top + bottom */
+#define LINK_H264_MAX_TALL  (400 + 400 + 320)      /* both eyes + bottom */
+#define LINK_VIDCAP_TOP     128u     /* H.264: can show the top screen (LINK_FRAME_TOP,
+                                        LINK_FRAME_STEREO, LINK_FRAME_NOBOTTOM) */
 #define LINK_H264_WIDTH     240
 #define LINK_H264_HEIGHT    320
 #define LINK_H264_PART      (LINK_FRAME_MAX_BYTES - 20) /* data bytes in every packet but the last */

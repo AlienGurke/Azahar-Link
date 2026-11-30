@@ -92,7 +92,16 @@ ArticBaseController::ControllerData link_data{};
 std::chrono::steady_clock::time_point link_time{};
 bool link_valid = false;
 std::atomic<bool> pc_input_allowed{true};
+std::atomic<int> link_slider{-1};
 } // namespace
+
+void SetSlider(int percent) {
+    link_slider = percent;
+}
+
+int Slider() {
+    return link_slider;
+}
 
 void SetPcInputAllowed(bool allowed) {
     pc_input_allowed = allowed;
@@ -411,9 +420,13 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
     // TODO(xperia64): How the 3D Slider is updated by the HID module needs to be RE'd
     // and possibly moved to its own Core::Timing event.
-    mem->pad.sliderstate_3d = (Settings::values.factor_3d.GetValue() / 100.0f);
-    system.Kernel().GetSharedPageHandler().Set3DSlider(Settings::values.factor_3d.GetValue() /
-                                                       100.0f);
+    // 3DS Link: the slider of the real 3DS while it shows the top screen
+    const int link_slider = LinkController::Slider();
+    const float slider = (link_slider >= 0 ? static_cast<u32>(link_slider)
+                                           : Settings::values.factor_3d.GetValue()) /
+                         100.0f;
+    mem->pad.sliderstate_3d = slider;
+    system.Kernel().GetSharedPageHandler().Set3DSlider(slider);
 
     // Reschedule recurrent event
     system.CoreTiming().ScheduleEvent(pad_update_ticks - cycles_late, pad_update_event);

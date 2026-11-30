@@ -104,6 +104,7 @@ private:
     std::array<GLsync, 4> link_fences{};
     std::array<u64, 4> link_frames{}; // the emulated frame each shows
     std::array<u32, 4> link_widths{}, link_heights{}; // the picture size in each
+    std::array<u32, 4> link_modes{};                  // what each holds (LinkCapture::Mode*)
     u32 link_width = 0, link_height = 0; // the size the renderbuffer and buffers were made for
     u32 link_slot = 0;
     std::array<OGLSampler, 2> samplers;

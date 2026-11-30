@@ -43,25 +43,40 @@ public:
     static constexpr u32 Width = 320;
     static constexpr u32 Height = 240;
     /// with the top screen: 400 x 480, the top screen above, the bottom one below it in the
-    /// middle (40 pixels in)
+    /// middle (40 pixels in). Stereo: twice as wide, the right eye in the right half (the
+    /// bottom screen there again). Without the bottom screen: only the upper 240 rows.
     static constexpr u32 TopWidth = 400;
     static constexpr u32 TopHeight = 480;
+
+    /// what the picture holds (0: the bottom screen alone)
+    static constexpr u32 ModeTop = 1;      ///< the top screen too
+    static constexpr u32 ModeStereo = 2;   ///< both eyes of the top screen
+    static constexpr u32 ModeNoBottom = 4; ///< without the bottom screen
 
     void SetEnabled(bool on) {
         enabled = on;
     }
-    /// the top screen too (the 3DS shows it)
-    void SetTop(bool on) {
-        top = on;
+    /// what goes into the picture (Mode*; without ModeTop the others do not count)
+    void SetMode(u32 m) {
+        mode = (m & ModeTop) ? m : 0;
+    }
+    [[nodiscard]] u32 Mode() const {
+        return mode;
     }
     [[nodiscard]] bool WithTop() const {
-        return top;
+        return (mode & ModeTop) != 0;
+    }
+    [[nodiscard]] static u32 WidthOf(u32 m) {
+        return !(m & ModeTop) ? Width : (m & ModeStereo) ? TopWidth * 2 : TopWidth;
+    }
+    [[nodiscard]] static u32 HeightOf(u32 m) {
+        return !(m & ModeTop) ? Height : (m & ModeNoBottom) ? 240 : TopHeight;
     }
     [[nodiscard]] u32 CurrentWidth() const {
-        return top ? TopWidth : Width;
+        return WidthOf(mode);
     }
     [[nodiscard]] u32 CurrentHeight() const {
-        return top ? TopHeight : Height;
+        return HeightOf(mode);
     }
     [[nodiscard]] bool IsEnabled() const {
         return enabled;
@@ -70,28 +85,31 @@ public:
     /// The layout the renderers draw the picture with (based on the window's layout, so
     /// the 3D mode and the like stay the same).
     static Layout::FramebufferLayout MakeLayout(const Layout::FramebufferLayout& base,
-                                                bool with_top = false);
+                                                u32 mode = 0);
 
     /// Renderer thread: hands over a picture, 4 bytes per pixel.
     /// bgra: bytes B,G,R,A (else R,G,B,A). bottom_up: the first row is the bottom one.
     /// frame: the emulated frame it shows (older ones than the newest handed over are ignored).
-    void Submit(const void* pixels, u32 width, u32 height, bool bgra, bool bottom_up, u64 frame);
+    /// mode: what it holds (Mode*, as it was when the picture was drawn).
+    void Submit(const void* pixels, u32 width, u32 height, bool bgra, bool bottom_up, u64 frame,
+                u32 mode);
 
     /// Client thread: waits up to `timeout` for a picture newer than `seq`. On success
     /// `rgb565` gets Width * Height pixels (rows top to bottom; TopWidth * TopHeight with the
     /// top screen) and `seq` is updated.
-    /// `frame` (if given) gets the emulated frame the picture shows.
+    /// `frame` (if given) gets the emulated frame the picture shows, `mode` what it holds.
     bool Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
-              u64* frame = nullptr);
+              u64* frame = nullptr, u32* mode = nullptr);
 
 private:
     std::atomic_bool enabled{false};
-    std::atomic_bool top{false};
+    std::atomic<u32> mode{0};
     std::mutex mutex;
     std::condition_variable cv;
     std::vector<u16> latest;
     u64 latest_seq = 0;
     u64 latest_frame = 0;
+    u32 latest_mode = 0;
 
 public:
     /// Frames not read back because the GPU was still busy with earlier copies (for the log).

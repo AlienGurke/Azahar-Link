@@ -206,8 +206,9 @@ void RendererOpenGL::RenderScreenshot() {
 
 void RendererOpenGL::RenderLinkCapture() {
     auto& capture = VideoCore::GetLinkCapture();
-    const u32 width = capture.CurrentWidth();
-    const u32 height = capture.CurrentHeight();
+    const u32 mode = capture.Mode();
+    const u32 width = VideoCore::LinkCapture::WidthOf(mode);
+    const u32 height = VideoCore::LinkCapture::HeightOf(mode);
     const GLsizeiptr size = static_cast<GLsizeiptr>(width) * height * 4;
 
     // hand over the pictures the GPU has finished meanwhile (never wait for it)
@@ -226,7 +227,8 @@ void RendererOpenGL::RenderLinkCapture() {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, link_pbos[i]);
         const GLsizeiptr bytes = static_cast<GLsizeiptr>(link_widths[i]) * link_heights[i] * 4;
         if (const void* pixels = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT)) {
-            capture.Submit(pixels, link_widths[i], link_heights[i], true, true, link_frames[i]);
+            capture.Submit(pixels, link_widths[i], link_heights[i], true, true, link_frames[i],
+                           link_modes[i]);
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
@@ -272,7 +274,7 @@ void RendererOpenGL::RenderLinkCapture() {
                               link_renderbuffer);
 
     DrawScreens(VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout(),
-                                                   capture.WithTop()),
+                                                   mode),
                 false);
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, link_pbos[link_slot]);
@@ -282,6 +284,7 @@ void RendererOpenGL::RenderLinkCapture() {
     link_frames[link_slot] = current_frame;
     link_widths[link_slot] = width;
     link_heights[link_slot] = height;
+    link_modes[link_slot] = mode;
     link_slot = (link_slot + 1) % link_fences.size();
 
     state.draw.read_framebuffer = old_read_fb;

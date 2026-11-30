@@ -260,12 +260,17 @@ LinkPacing::Stats LinkPacing::Take() {
 }
 
 Layout::FramebufferLayout LinkCapture::MakeLayout(const Layout::FramebufferLayout& base,
-                                                  bool with_top) {
+                                                  u32 mode) {
+    const bool with_top = (mode & ModeTop) != 0;
     Layout::FramebufferLayout layout = base;
-    layout.width = with_top ? TopWidth : Width;
-    layout.height = with_top ? TopHeight : Height;
+    layout.width = WidthOf(mode);
+    layout.height = HeightOf(mode);
+    // stereo: the right eye at layout.width / 2 (the bottom screen is drawn there again)
+    layout.render_3d_mode = with_top && (mode & ModeStereo)
+                                ? Settings::StereoRenderOption::SideBySideFull
+                                : Settings::StereoRenderOption::Off;
     layout.top_screen_enabled = with_top;
-    layout.bottom_screen_enabled = true;
+    layout.bottom_screen_enabled = !with_top || !(mode & ModeNoBottom);
     layout.top_screen = with_top ? Common::Rectangle<u32>{0, 0, TopWidth, 240}
                                  : Common::Rectangle<u32>{0, 0, 0, 0};
     layout.bottom_screen = with_top ? Common::Rectangle<u32>{40, 240, 40 + Width, 240 + Height}
@@ -278,7 +283,7 @@ Layout::FramebufferLayout LinkCapture::MakeLayout(const Layout::FramebufferLayou
 }
 
 void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, bool bottom_up,
-                         u64 frame) {
+                         u64 frame, u32 mode) {
     const u8* src = static_cast<const u8*>(pixels);
     std::vector<u16> out(width * height);
     const u32 r_off = bgra ? 2 : 0;
@@ -299,12 +304,13 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
         latest = std::move(out);
         latest_seq++;
         latest_frame = frame;
+        latest_mode = mode;
     }
     cv.notify_all();
 }
 
 bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
-                       u64* frame) {
+                       u64* frame, u32* mode) {
     std::unique_lock lock{mutex};
     if (!cv.wait_for(lock, timeout, [&] { return latest_seq != seq && !latest.empty(); })) {
         return false;
@@ -313,6 +319,9 @@ bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::millisec
     seq = latest_seq;
     if (frame) {
         *frame = latest_frame;
+    }
+    if (mode) {
+        *mode = latest_mode;
     }
     return true;
 }

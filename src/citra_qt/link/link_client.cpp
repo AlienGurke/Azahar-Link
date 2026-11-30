@@ -73,9 +73,16 @@ namespace {
 constexpr int kWidth = 320;
 constexpr int kHeight = 240;
 // with the top screen (see VideoCore::LinkCapture): the capture, and the coded picture height
-constexpr int kTopW = 400;
-constexpr int kTopH = 480;
-constexpr int kTallH = 400 + LINK_H264_HEIGHT;
+using CaptureMode = VideoCore::LinkCapture;
+// the coded picture's height for a capture mode: the top screen (400 rows, 800 with both
+// eyes), then the bottom one (320 rows) unless it is left out
+int CodedHeight(uint32_t mode) {
+    if (!(mode & CaptureMode::ModeTop)) {
+        return LINK_H264_HEIGHT;
+    }
+    return ((mode & CaptureMode::ModeStereo) ? 800 : 400) +
+           ((mode & CaptureMode::ModeNoBottom) ? 0 : LINK_H264_HEIGHT);
+}
 constexpr int kTilesX = kWidth / 8;
 constexpr int kTiles = kTilesX * (kHeight / 8);
 static_assert(kTiles <= static_cast<int>(LINK_MAX_TILES), "tile index does not fit");
@@ -1772,6 +1779,10 @@ void Client::Worker(std::string host) {
             tile_lz4x = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4X);
             top_ok = have_caps && (caps[0] & LINK_VIDCAP_TOP);
             top_wanted = false;
+            bottom_off = false;
+            slider = 0;
+            h264_half = false;
+            half_hold_ms = 10'000;
             if (have_caps && caps.size() >= 8) {
                 uint32_t tos;
                 std::memcpy(&tos, caps.data() + 4, 4);
@@ -1841,6 +1852,9 @@ void Client::Worker(std::string host) {
                     // melonDS is the active emulator on the 3DS: no buttons, no picture, no
                     // echo - only the state of the console
                     top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
+                    bottom_off = (pkt.flags & LINK_INPUT_NOBOTTOM) != 0;
+                    slider = (pkt.status & LINK_STATUS_SLIDER) ? static_cast<int>(pkt.status >> 24)
+                                                               : 0;
                     const bool now_idle = (pkt.flags & LINK_INPUT_IDLE) != 0;
                     if (now_idle != idle.load()) {
                         idle = now_idle;
@@ -2042,6 +2056,7 @@ void Client::Worker(std::string host) {
         have_video_addr = false;
         CloseSockets();
         Service::HID::LinkController::Clear();
+        Service::HID::LinkController::SetSlider(-1);
         state = State::Connecting;
         UpdateCapture();
         if (!stop_requested && ever_connected && !lost_by_lid) {
@@ -2062,11 +2077,12 @@ void Client::Worker(std::string host) {
 void Client::VideoWorker() {
     std::vector<uint16_t> frame;
     u64 frame_seq = 0;
+    u32 frame_mode = 0, last_frame_mode = 0;
     while (!stop_requested) {
         u64 emu_frame = 0;
         const u64 prev_seq = frame_seq;
         const bool got_frame = VideoCore::GetLinkCapture().Take(
-            frame, frame_seq, std::chrono::milliseconds(30), &emu_frame);
+            frame, frame_seq, std::chrono::milliseconds(30), &emu_frame, &frame_mode);
         if (got_frame && prev_seq != 0 && frame_seq > prev_seq + 1 && frame_seq - prev_seq < 100) {
             stats_skipped += frame_seq - prev_seq - 1; // came while the last one went out
         }
@@ -2102,13 +2118,31 @@ void Client::VideoWorker() {
                 h264.SetBitrate(h264_bitrate);
             }
         }
-        // the top screen: only with H.264 (tiles: later), while the 3DS shows it
+        // the top screen: only with H.264 (tiles: later), while the 3DS shows it. With the
+        // 3D slider up both eyes; with the bottom screen off on the 3DS only the top one
         {
+            using VideoCore::LinkCapture;
             const bool top = top_ok && top_wanted && h264_capable;
-            if (VideoCore::GetLinkCapture().WithTop() != top) {
-                VideoCore::GetLinkCapture().SetTop(top);
-                Log(top ? "video: the top screen goes to the 3DS too"
-                        : "video: only the bottom screen goes to the 3DS");
+            const int sl = slider;
+            const uint32_t mode = !top ? 0
+                                       : LinkCapture::ModeTop |
+                                             (sl > 0 ? LinkCapture::ModeStereo : 0) |
+                                             (bottom_off ? LinkCapture::ModeNoBottom : 0);
+            // the game draws 3D as the slider of the real 3DS says (else as set in Azahar)
+            Service::HID::LinkController::SetSlider(top ? (sl * 100 + 127) / 255 : -1);
+            if (VideoCore::GetLinkCapture().Mode() != mode) {
+                VideoCore::GetLinkCapture().SetMode(mode);
+                Log(!top ? "video: only the bottom screen goes to the 3DS"
+                         : fmt::format("video: the top screen goes to the 3DS{}{}",
+                                       (mode & LinkCapture::ModeStereo) ? " in 3D" : "",
+                                       (mode & LinkCapture::ModeNoBottom)
+                                           ? ", without the bottom screen"
+                                           : " too"));
+            }
+            // the bottom screen is off on the 3DS and the top one not shown (a menu covers
+            // it): nothing to send
+            if (bottom_off && !top) {
+                continue;
             }
         }
         // the option switched while connected: from the next picture on
@@ -2133,6 +2167,7 @@ void Client::VideoWorker() {
                 !h264_force_key) {
                 h264_force_key = true;
                 stats_key_asks++;
+                half_key_asks++;
             }
             // the colours: once the picture stood still a while, compare what the 3DS shows
             if (calib_state < 2 && calib_tries < 6 && !got_frame && !h264_force_key &&
@@ -2142,9 +2177,10 @@ void Client::VideoWorker() {
             }
             if (got_frame) {
                 last_frame = frame;
-                SendH264(frame);
+                last_frame_mode = frame_mode;
+                SendH264(frame, frame_mode);
             } else if (!last_frame.empty() && h264_force_key) {
-                SendH264(last_frame); // a packet got lost while nothing moves: repair it
+                SendH264(last_frame, last_frame_mode); // a packet got lost while nothing moves: repair it
             }
             continue;
         }
@@ -2359,6 +2395,7 @@ void Client::ProcessAcks() {
             }
             if (p.h264) {
                 h264_loss_since_key = true;
+                half_lost++;
             }
             stat_lost++;
             stats_lost++;
@@ -2367,6 +2404,9 @@ void Client::ProcessAcks() {
             stat_received++;
             stats_received++;
             watch_received++;
+            if (p.h264) {
+                half_received++;
+            }
             NoteAckDelay(now - p.sent_ms, now);
         }
         in_flight.pop_front();
@@ -3304,12 +3344,16 @@ namespace {
 // the picture turned for the 3DS framebuffer (coded column c, row r = screen x r,
 // y 239 - c) as I420. `m` turns R, G, B (0..255) into Y, U, V: row i = coefficients for
 // R, G, B and the constant (BT.601 TV range, see color_matrix)
-// With the top screen (`src` 400 x 480: top above, bottom below 40 pixels in) the coded
-// picture is 240 x 720: the top framebuffer (400 rows), then the bottom one (320 rows).
-void ToRotatedI420(const std::vector<uint16_t>& src, std::vector<uint8_t>& yuv,
+// With the top screen (`src` 400 x 480: top above, bottom below 40 pixels in; stereo 800
+// wide with the right eye in the right half; without the bottom screen 240 high) the coded
+// picture is 240 wide: the top framebuffer (400 rows; the right eye's 400 after it), then
+// the bottom one (320 rows) - see CodedHeight.
+void ToRotatedI420(const std::vector<uint16_t>& src, uint32_t mode, std::vector<uint8_t>& yuv,
                    const float (&m)[3][4]) {
-    const bool tall = src.size() == static_cast<size_t>(kTopW * kTopH);
-    const int W = LINK_H264_WIDTH, H = tall ? kTallH : LINK_H264_HEIGHT;
+    const bool tall = (mode & CaptureMode::ModeTop) != 0;
+    const int sw = static_cast<int>(CaptureMode::WidthOf(mode));
+    const int top_rows = !tall ? 0 : (mode & CaptureMode::ModeStereo) ? 800 : 400;
+    const int W = LINK_H264_WIDTH, H = CodedHeight(mode);
     yuv.resize(W * H * 3 / 2);
     uint8_t* Y = yuv.data();
     uint8_t* U = Y + W * H;
@@ -3326,9 +3370,10 @@ void ToRotatedI420(const std::vector<uint16_t>& src, std::vector<uint8_t>& yuv,
         return static_cast<uint8_t>(v < 0 ? 0 : v > 255 ? 255 : v);
     };
     const auto rgb = [&](int r, int c, int& R, int& G, int& B) {
-        const uint16_t p = !tall    ? src[(239 - c) * kWidth + r]
-                           : r < 400 ? src[(239 - c) * kTopW + r]
-                                     : src[(240 + 239 - c) * kTopW + 40 + (r - 400)];
+        // the right eye's rows (400-799) come from the right half: x = r there too
+        const uint16_t p = !tall          ? src[(239 - c) * kWidth + r]
+                           : r < top_rows ? src[(239 - c) * sw + r]
+                                          : src[(240 + 239 - c) * sw + 40 + (r - top_rows)];
         R = ((p >> 11) & 31) * 255 / 31;
         G = ((p >> 5) & 63) * 255 / 63;
         B = (p & 31) * 255 / 31;
@@ -3390,32 +3435,33 @@ bool Solve4(double a[4][5]) {
 
 // New 3DS: the bottom screen as H.264. Unchanged pictures are not sent; a lost
 // packet makes the next frame a key frame (the 3DS shows nothing broken meanwhile).
-void Client::SendH264(const std::vector<uint16_t>& frame) {
+void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     // spread out a bit (the 3DS WiFi does not like bursts), but quick enough that a frame
     // with its parity is there soon: 3 MB/s (a 25 KB frame of Mario Kart 7 with its parity
     // took ~19 ms at 2 MB/s); back to 2 MB/s while many packets get lost (h264_pace)
     const double kPaceBytesPerSec = h264_pace;
-    const bool tall = frame.size() == static_cast<size_t>(kTopW * kTopH);
-    if (frame.size() != static_cast<size_t>(kWidth * kHeight) && !tall) {
+    const bool tall = (mode & CaptureMode::ModeTop) != 0;
+    if (frame.size() != static_cast<size_t>(CaptureMode::WidthOf(mode) * CaptureMode::HeightOf(mode))) {
         return;
     }
     // with the top screen: sharper / balanced / smoother (rate, how coarse, effort)
     static constexpr int kTopRate[3] = {8'000'000, 6'000'000, 4'000'000};
     static constexpr int kTopQp[3] = {30, 34, 40};
     const int profile = tall ? std::clamp(top_quality.load(), 0, 2) : -1;
-    if (h264.IsOpen() && (tall != h264_tall || profile != h264_profile)) {
-        // the top screen came or went, or its setting changed: a new encoder (key frame)
+    if (h264.IsOpen() && (mode != h264_mode || profile != h264_profile)) {
+        // the top screen came or went (3D, the bottom screen), or its setting changed: a new
+        // encoder (key frame)
         h264.Close();
         video_resync = true;
     }
     if (video_resync.exchange(false) || !h264.IsOpen()) {
-        h264_tall = tall;
+        h264_mode = mode;
         h264_profile = profile;
         if (tall) {
             h264_bitrate = std::min(h264_bitrate, kTopRate[profile]);
         }
         if (!h264.IsOpen() &&
-            !(tall ? h264.Open(LINK_H264_WIDTH, kTallH, 60, h264_bitrate, kTopQp[profile],
+            !(tall ? h264.Open(LINK_H264_WIDTH, CodedHeight(mode), 60, h264_bitrate, kTopQp[profile],
                                profile == 0)
                    : h264.Open(LINK_H264_WIDTH, LINK_H264_HEIGHT, 60, h264_bitrate))) {
             Log("video: the H.264 encoder did not start - tiles instead");
@@ -3458,7 +3504,8 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         // with the top screen at most what its setting allows: the 3DS WiFi lost 3 % at 1.4 MB/s
         static constexpr int kTopMax[3] = {8'000'000, 6'000'000, 4'000'000};
         rate = std::clamp(rate, 2'000'000,
-                          h264_tall ? kTopMax[std::clamp(h264_profile, 0, 2)] : 8'000'000);
+                          (h264_mode & CaptureMode::ModeTop) ? kTopMax[std::clamp(h264_profile, 0, 2)]
+                                                             : 8'000'000);
         if (rate != h264_bitrate) {
             h264_bitrate = rate;
             h264.SetBitrate(rate);
@@ -3470,6 +3517,48 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
             h264_pace = std::min(3.0e6, h264_pace + 0.25e6);
         }
         stat_received = stat_lost = 0;
+    }
+
+    // the top screen at 60 or 30 pictures a second: every 2 s by what got lost. Too much -
+    // 30 (a 30 fps game loses nothing by it); after a while without losses 60 again. Falling
+    // back soon after that makes it wait longer the next time.
+    if (tall) {
+        const int64_t now = NowMs();
+        if (half_window_ms == 0) {
+            half_window_ms = now;
+        }
+        if (now - half_window_ms >= 2000) {
+            const uint32_t n = half_received + half_lost;
+            const double loss = n ? static_cast<double>(half_lost) / n : 0.0;
+            const bool bad = n >= 100 && (loss > 0.06 || half_key_asks >= 3);
+            const bool good = n < 100 || (loss < 0.02 && half_key_asks == 0);
+            if (!h264_half && bad) {
+                h264_half = true;
+                half_since_ms = now;
+                half_good_windows = 0;
+                if (full_since_ms != 0 && now - full_since_ms < 20'000) {
+                    half_hold_ms = std::min<int64_t>(half_hold_ms * 2, 120'000);
+                }
+                Log(fmt::format("video: top screen at 30 pictures a second ({:.1f} % lost, "
+                                "{} key frames asked for)",
+                                loss * 100.0, half_key_asks));
+            } else if (h264_half) {
+                half_good_windows = good ? half_good_windows + 1 : 0;
+                if (half_good_windows >= 3 && now - half_since_ms >= half_hold_ms) {
+                    h264_half = false;
+                    full_since_ms = now;
+                    Log("video: top screen at 60 pictures a second again");
+                }
+            } else if (full_since_ms != 0 && now - full_since_ms > 60'000) {
+                half_hold_ms = 10'000; // 60 held a minute: quick again
+            }
+            half_received = half_lost = 0;
+            half_key_asks = 0;
+            half_window_ms = now;
+        }
+    } else if (h264_half) {
+        h264_half = false;
+        Log("video: top screen at 60 pictures a second again");
     }
 
     bool force = h264_force_key.exchange(false);
@@ -3487,6 +3576,13 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         }
         force = true;
     }
+    // 30 a second: a new picture only every second frame of Azahar (the one in between
+    // is skipped; if nothing follows it, it goes out with the next frame)
+    if (!force && h264_half && h264_emu_frame >= h264_sent_emu &&
+        h264_emu_frame < h264_sent_emu + 2) {
+        return;
+    }
+    h264_sent_emu = h264_emu_frame;
     if (frame != h264_last) {
         h264_changed_ms = now_ms;
         h264_settled = false;
@@ -3495,7 +3591,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         h264_settled = true;
     }
     h264_last = frame;
-    ToRotatedI420(frame, h264_yuv, color_matrix);
+    ToRotatedI420(frame, mode, h264_yuv, color_matrix);
     bool key = false;
     if (!h264.Encode(h264_yuv.data(), force, NowMs(), h264_out, key) || h264_out.empty()) {
         if (force) {
@@ -3567,7 +3663,9 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         hdr.entryCount = static_cast<uint16_t>(is_parity ? last_len : len);
         hdr.flags = static_cast<uint16_t>((i << LINK_FRAME_INDEX_SHIFT) |
                                           (i + 1 == parts ? LINK_FRAME_LAST : 0) |
-                                          (key ? LINK_FRAME_KEY : 0) | (tall ? LINK_FRAME_TOP : 0));
+                                          (key ? LINK_FRAME_KEY : 0) | (tall ? LINK_FRAME_TOP : 0) |
+                                          ((mode & CaptureMode::ModeStereo) ? LINK_FRAME_STEREO : 0) |
+                                          ((mode & CaptureMode::ModeNoBottom) ? LINK_FRAME_NOBOTTOM : 0));
         pk.resize(sizeof(hdr) + len);
         std::memcpy(pk.data(), &hdr, sizeof(hdr));
         std::memcpy(pk.data() + sizeof(hdr),

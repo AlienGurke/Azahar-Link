@@ -1214,8 +1214,9 @@ void RendererVulkan::RenderScreenshot() {
 
 void RendererVulkan::RenderLinkCapture() {
     auto& capture = VideoCore::GetLinkCapture();
-    const u32 width = capture.CurrentWidth();
-    const u32 height = capture.CurrentHeight();
+    const u32 mode = capture.Mode();
+    const u32 width = VideoCore::LinkCapture::WidthOf(mode);
+    const u32 height = VideoCore::LinkCapture::HeightOf(mode);
     const vk::DeviceSize size = vk::DeviceSize{width} * height * 4;
 
     // hand over the pictures the GPU has finished meanwhile (never wait for it)
@@ -1230,7 +1231,7 @@ void RendererVulkan::RenderLinkCapture() {
             break; // keep the order
         }
         vmaInvalidateAllocation(instance.GetAllocator(), buf.allocation, 0, VK_WHOLE_SIZE);
-        capture.Submit(buf.mapped, buf.width, buf.height, bgra, false, buf.frame);
+        capture.Submit(buf.mapped, buf.width, buf.height, bgra, false, buf.frame, buf.mode);
         buf.pending = false;
     }
 
@@ -1281,9 +1282,12 @@ void RendererVulkan::RenderLinkCapture() {
     }
 
     const Layout::FramebufferLayout layout =
-        VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout(),
-                                           capture.WithTop());
+        VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout(), mode);
+    // plain pictures (no anaglyph or interlacing from the window's 3D mode)
+    const u32 window_pipeline = current_pipeline;
+    current_pipeline = 0;
     DrawScreens(&link_frame, layout, false);
+    current_pipeline = window_pipeline;
 
     scheduler.Record([source_image = link_frame.image, staging_buffer = vk::Buffer{buf.buffer},
                       width, height](vk::CommandBuffer cmdbuf) {
@@ -1341,6 +1345,7 @@ void RendererVulkan::RenderLinkCapture() {
     buf.frame = current_frame;
     buf.width = width;
     buf.height = height;
+    buf.mode = mode;
     buf.pending = true;
     link_slot = (link_slot + 1) % link_buffers.size();
 }

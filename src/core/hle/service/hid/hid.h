@@ -248,6 +248,9 @@ std::optional<ArticBaseController::ControllerData> Get();
 /// Keyboard and controllers of the PC also count while the 3DS sends its buttons (setting).
 void SetPcInputAllowed(bool allowed);
 bool PcInputAllowed();
+/// The 3D slider of the 3DS (0-100) while it shows the top screen; -1: the setting again.
+void SetSlider(int percent);
+int Slider();
 } // namespace LinkController
 
 class Module final {

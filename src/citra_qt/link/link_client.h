@@ -255,7 +255,7 @@ private:
     void SendTiles(const std::vector<uint16_t>& frame);
     void PackTilePackets(std::vector<std::vector<uint8_t>>& packets,
                          std::vector<std::vector<uint16_t>>& packet_tiles);
-    void SendH264(const std::vector<uint16_t>& frame);
+    void SendH264(const std::vector<uint16_t>& frame, uint32_t mode);
     void VideoStats(int64_t now);
     void CalibrateColors();
     void LogRoundTrip(const std::vector<uint8_t>& out);
@@ -295,8 +295,14 @@ private:
     bool tile_lz4 = false;            // tiles: the 3DS unpacks LZ4 packets
     bool tile_lz4x = false;           // ... with the packed size in the packet (MDFX)
     bool top_ok = false;              // the 3DS can show the top screen (H.264, LINK_VIDCAP_TOP)
-    bool h264_tall = false;           // the encoder is open for top + bottom (240 x 720)
+    uint32_t h264_mode = 0;           // the encoder is open for this picture (LinkCapture::Mode*)
     int h264_profile = -1;            // ... with this top_quality
+    // the top screen at 30 instead of 60 pictures a second while the WiFi does not keep up
+    bool h264_half = false;
+    uint64_t h264_sent_emu = 0;       // the emulated frame of the last picture sent
+    int64_t half_window_ms = 0, half_since_ms = 0, half_hold_ms = 10'000, full_since_ms = 0;
+    uint32_t half_received = 0, half_lost = 0, half_good_windows = 0;
+    uint64_t half_key_asks = 0;
     double lz4_ratio = 0.65;          // tiles: packed size / raw size, recently
     int64_t tiles_sent_ms = 0;        // tiles: when the last frame went out
     uint64_t watch_received = 0, watch_lost = 0; // for spotting stuck receipts
@@ -385,6 +391,8 @@ private:
     std::atomic<bool> lid_closed{false};  // closed: nobody sees the picture
     std::atomic<bool> idle{false};        // melonDS is the active emulator on the 3DS
     std::atomic<bool> top_wanted{false};  // the 3DS shows the top screen now (LINK_INPUT_TOP)
+    std::atomic<bool> bottom_off{false};  // ... and not the bottom one (LINK_INPUT_NOBOTTOM)
+    std::atomic<int> slider{0};           // the 3D slider of the 3DS, 0-255
     std::atomic<bool> video_resync{true}; // resend everything (new connection)
 
     // video: what the 3DS should show
