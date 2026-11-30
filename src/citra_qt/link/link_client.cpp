@@ -3402,6 +3402,9 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
     }
     if (video_resync.exchange(false) || !h264.IsOpen()) {
         h264_tall = tall;
+        if (tall) {
+            h264_bitrate = std::min(h264_bitrate, 6'000'000);
+        }
         if (!h264.IsOpen() &&
             !h264.Open(LINK_H264_WIDTH, tall ? kTallH : LINK_H264_HEIGHT, 60, h264_bitrate)) {
             Log("video: the H.264 encoder did not start - tiles instead");
@@ -3441,7 +3444,8 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         } else if (loss < 0.04) {
             rate += 250'000;
         }
-        rate = std::clamp(rate, 2'000'000, 8'000'000);
+        // with the top screen at most 6 Mbit/s: the 3DS WiFi lost 3 % at 1.4 MB/s
+        rate = std::clamp(rate, 2'000'000, h264_tall ? 6'000'000 : 8'000'000);
         if (rate != h264_bitrate) {
             h264_bitrate = rate;
             h264.SetBitrate(rate);

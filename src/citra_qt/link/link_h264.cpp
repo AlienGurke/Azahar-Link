@@ -61,7 +61,10 @@ bool H264Encoder::Open(int width, int height, int fps, int bitrate) {
     p.bPrefixNalAddingCtrl = false;
     p.iComplexityMode = MEDIUM_COMPLEXITY;
     p.iMinQp = 8;
-    p.iMaxQp = 26; // fine detail (text) stays sharp: never coarser than this
+    // fine detail (text) stays sharp: never coarser than this. With the top screen too (a
+    // picture three times as big, mostly game in motion) the rate control may go coarser,
+    // else it overshoots the rate by far (MK7: ~1.4 MB/s, and 3 % lost on the 3DS WiFi)
+    p.iMaxQp = height > 320 ? 34 : 26;
     SSpatialLayerConfig& l = p.sSpatialLayers[0];
     l.iVideoWidth = width;
     l.iVideoHeight = height;
