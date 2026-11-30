@@ -259,14 +259,17 @@ LinkPacing::Stats LinkPacing::Take() {
     return out;
 }
 
-Layout::FramebufferLayout LinkCapture::MakeLayout(const Layout::FramebufferLayout& base) {
+Layout::FramebufferLayout LinkCapture::MakeLayout(const Layout::FramebufferLayout& base,
+                                                  bool with_top) {
     Layout::FramebufferLayout layout = base;
-    layout.width = Width;
-    layout.height = Height;
-    layout.top_screen_enabled = false;
+    layout.width = with_top ? TopWidth : Width;
+    layout.height = with_top ? TopHeight : Height;
+    layout.top_screen_enabled = with_top;
     layout.bottom_screen_enabled = true;
-    layout.top_screen = {0, 0, 0, 0};
-    layout.bottom_screen = {0, 0, Width, Height};
+    layout.top_screen = with_top ? Common::Rectangle<u32>{0, 0, TopWidth, 240}
+                                 : Common::Rectangle<u32>{0, 0, 0, 0};
+    layout.bottom_screen = with_top ? Common::Rectangle<u32>{40, 240, 40 + Width, 240 + Height}
+                                    : Common::Rectangle<u32>{0, 0, Width, Height};
     layout.is_rotated = true;
     layout.additional_screen_enabled = false;
     layout.top_opacity = 1.0f;
@@ -274,15 +277,16 @@ Layout::FramebufferLayout LinkCapture::MakeLayout(const Layout::FramebufferLayou
     return layout;
 }
 
-void LinkCapture::Submit(const void* pixels, bool bgra, bool bottom_up, u64 frame) {
+void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, bool bottom_up,
+                         u64 frame) {
     const u8* src = static_cast<const u8*>(pixels);
-    std::vector<u16> out(Width * Height);
+    std::vector<u16> out(width * height);
     const u32 r_off = bgra ? 2 : 0;
     const u32 b_off = bgra ? 0 : 2;
-    for (u32 y = 0; y < Height; y++) {
-        const u8* row = src + (bottom_up ? Height - 1 - y : y) * Width * 4;
-        u16* dst = out.data() + y * Width;
-        for (u32 x = 0; x < Width; x++) {
+    for (u32 y = 0; y < height; y++) {
+        const u8* row = src + (bottom_up ? height - 1 - y : y) * width * 4;
+        u16* dst = out.data() + y * width;
+        for (u32 x = 0; x < width; x++) {
             const u8* p = row + x * 4;
             dst[x] = static_cast<u16>(((p[r_off] >> 3) << 11) | ((p[1] >> 2) << 5) | (p[b_off] >> 3));
         }

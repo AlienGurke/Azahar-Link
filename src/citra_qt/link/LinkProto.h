@@ -462,6 +462,8 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_INPUT_VIDEOACK 4u     /* videoAckSeq/Mask valid */
 #define LINK_INPUT_IDLE     16u    /* the other emulator is the active one: no buttons, no
                                       picture wanted, no echo - only the console state */
+#define LINK_INPUT_TOP      32u    /* the 3DS shows the top screen now (its setting is on and
+                                      no menu covers it): send it too (LINK_FRAME_TOP) */
 #define LINK_INPUT_NEEDKEY  8u     /* H.264: the 3DS lost a frame it could not rebuild and
                                       waits for a key frame (set until one is decoded) */
 
@@ -568,6 +570,13 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_H264_MAX_PARITY 15
 #define LINK_H264_MAGIC     0x3448444Du /* "MDH4" */
 #define LINK_FRAME_KEY      0x8000u
+/* The top screen as well (only if the 3DS reports LINK_VIDCAP_TOP and asks with
+   LINK_INPUT_TOP): the coded picture is LINK_H264_WIDTH x LINK_H264_TALL - the top
+   framebuffer (400 rows, turned like it), then the bottom one (320 rows). Set in every
+   packet of such a frame; a change of size always starts with a key frame. */
+#define LINK_FRAME_TOP      0x4000u
+#define LINK_H264_TALL      (400 + 320)
+#define LINK_VIDCAP_TOP     128u     /* H.264: can show the top screen (LINK_FRAME_TOP) */
 #define LINK_H264_WIDTH     240
 #define LINK_H264_HEIGHT    320
 #define LINK_H264_PART      (LINK_FRAME_MAX_BYTES - 20) /* data bytes in every packet but the last */

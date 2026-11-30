@@ -206,9 +206,9 @@ void RendererOpenGL::RenderScreenshot() {
 
 void RendererOpenGL::RenderLinkCapture() {
     auto& capture = VideoCore::GetLinkCapture();
-    constexpr u32 width = VideoCore::LinkCapture::Width;
-    constexpr u32 height = VideoCore::LinkCapture::Height;
-    constexpr GLsizeiptr size = width * height * 4;
+    const u32 width = capture.CurrentWidth();
+    const u32 height = capture.CurrentHeight();
+    const GLsizeiptr size = static_cast<GLsizeiptr>(width) * height * 4;
 
     // hand over the pictures the GPU has finished meanwhile (never wait for it)
     // oldest first (link_slot is the next to be used, so the oldest)
@@ -224,19 +224,25 @@ void RendererOpenGL::RenderLinkCapture() {
         glDeleteSync(link_fences[i]);
         link_fences[i] = nullptr;
         glBindBuffer(GL_PIXEL_PACK_BUFFER, link_pbos[i]);
-        if (const void* pixels = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, size, GL_MAP_READ_BIT)) {
-            capture.Submit(pixels, true, true, link_frames[i]);
+        const GLsizeiptr bytes = static_cast<GLsizeiptr>(link_widths[i]) * link_heights[i] * 4;
+        if (const void* pixels = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT)) {
+            capture.Submit(pixels, link_widths[i], link_heights[i], true, true, link_frames[i]);
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     }
 
-    if (!capture.IsEnabled()) {
+    // off, or the size changed (top screen on/off): everything is made anew once the
+    // pictures under way are handed over
+    const bool resize = link_renderbuffer && (link_width != width || link_height != height);
+    if (!capture.IsEnabled() || resize) {
         if (link_renderbuffer && std::none_of(link_fences.begin(), link_fences.end(),
                                               [](GLsync f) { return f != nullptr; })) {
             ReleaseLinkCapture();
         }
-        return;
+        if (!capture.IsEnabled() || link_renderbuffer) {
+            return;
+        }
     }
     if (link_fences[link_slot]) {
         capture.skipped++;
@@ -254,6 +260,8 @@ void RendererOpenGL::RenderLinkCapture() {
             glBufferData(GL_PIXEL_PACK_BUFFER, size, nullptr, GL_STREAM_READ);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        link_width = width;
+        link_height = height;
     }
 
     const GLuint old_read_fb = state.draw.read_framebuffer;
@@ -263,13 +271,17 @@ void RendererOpenGL::RenderLinkCapture() {
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
                               link_renderbuffer);
 
-    DrawScreens(VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout()), false);
+    DrawScreens(VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout(),
+                                                   capture.WithTop()),
+                false);
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, link_pbos[link_slot]);
     glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     link_fences[link_slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     link_frames[link_slot] = current_frame;
+    link_widths[link_slot] = width;
+    link_heights[link_slot] = height;
     link_slot = (link_slot + 1) % link_fences.size();
 
     state.draw.read_framebuffer = old_read_fb;

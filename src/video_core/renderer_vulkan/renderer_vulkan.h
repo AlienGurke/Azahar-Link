@@ -146,8 +146,10 @@ private:
         u64 tick{};
         u64 frame{}; // the emulated frame it shows
         bool pending{};
+        u32 width{}, height{}; // of the picture in it
     };
     Frame link_frame{};
+    u32 link_width = 0, link_height = 0; // the size link_frame and the buffers were made for
     // four: the GPU finishes a copy only a frame or two later, and every picture counts
     std::array<LinkBuffer, 4> link_buffers{};
     u32 link_slot = 0;

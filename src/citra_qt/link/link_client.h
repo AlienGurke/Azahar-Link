@@ -292,6 +292,8 @@ private:
     std::atomic<bool> echo_ok{false}; // the 3DS measures the input round trip
     bool tile_lz4 = false;            // tiles: the 3DS unpacks LZ4 packets
     bool tile_lz4x = false;           // ... with the packed size in the packet (MDFX)
+    bool top_ok = false;              // the 3DS can show the top screen (H.264, LINK_VIDCAP_TOP)
+    bool h264_tall = false;           // the encoder is open for top + bottom (240 x 720)
     double lz4_ratio = 0.65;          // tiles: packed size / raw size, recently
     int64_t tiles_sent_ms = 0;        // tiles: when the last frame went out
     uint64_t watch_received = 0, watch_lost = 0; // for spotting stuck receipts
@@ -379,6 +381,7 @@ private:
     std::atomic<bool> video_wanted{true}; // bottom screen picture on (3DS setting)
     std::atomic<bool> lid_closed{false};  // closed: nobody sees the picture
     std::atomic<bool> idle{false};        // melonDS is the active emulator on the 3DS
+    std::atomic<bool> top_wanted{false};  // the 3DS shows the top screen now (LINK_INPUT_TOP)
     std::atomic<bool> video_resync{true}; // resend everything (new connection)
 
     // video: what the 3DS should show

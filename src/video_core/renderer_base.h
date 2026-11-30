@@ -39,11 +39,29 @@ enum class ScreenId : u32 {
  */
 class LinkCapture {
 public:
+    /// the bottom screen alone
     static constexpr u32 Width = 320;
     static constexpr u32 Height = 240;
+    /// with the top screen: 400 x 480, the top screen above, the bottom one below it in the
+    /// middle (40 pixels in)
+    static constexpr u32 TopWidth = 400;
+    static constexpr u32 TopHeight = 480;
 
     void SetEnabled(bool on) {
         enabled = on;
+    }
+    /// the top screen too (the 3DS shows it)
+    void SetTop(bool on) {
+        top = on;
+    }
+    [[nodiscard]] bool WithTop() const {
+        return top;
+    }
+    [[nodiscard]] u32 CurrentWidth() const {
+        return top ? TopWidth : Width;
+    }
+    [[nodiscard]] u32 CurrentHeight() const {
+        return top ? TopHeight : Height;
     }
     [[nodiscard]] bool IsEnabled() const {
         return enabled;
@@ -51,21 +69,24 @@ public:
 
     /// The layout the renderers draw the picture with (based on the window's layout, so
     /// the 3D mode and the like stay the same).
-    static Layout::FramebufferLayout MakeLayout(const Layout::FramebufferLayout& base);
+    static Layout::FramebufferLayout MakeLayout(const Layout::FramebufferLayout& base,
+                                                bool with_top = false);
 
     /// Renderer thread: hands over a picture, 4 bytes per pixel.
     /// bgra: bytes B,G,R,A (else R,G,B,A). bottom_up: the first row is the bottom one.
     /// frame: the emulated frame it shows (older ones than the newest handed over are ignored).
-    void Submit(const void* pixels, bool bgra, bool bottom_up, u64 frame);
+    void Submit(const void* pixels, u32 width, u32 height, bool bgra, bool bottom_up, u64 frame);
 
     /// Client thread: waits up to `timeout` for a picture newer than `seq`. On success
-    /// `rgb565` gets Width * Height pixels (rows top to bottom) and `seq` is updated.
+    /// `rgb565` gets Width * Height pixels (rows top to bottom; TopWidth * TopHeight with the
+    /// top screen) and `seq` is updated.
     /// `frame` (if given) gets the emulated frame the picture shows.
     bool Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
               u64* frame = nullptr);
 
 private:
     std::atomic_bool enabled{false};
+    std::atomic_bool top{false};
     std::mutex mutex;
     std::condition_variable cv;
     std::vector<u16> latest;

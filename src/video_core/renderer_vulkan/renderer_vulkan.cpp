@@ -1214,9 +1214,9 @@ void RendererVulkan::RenderScreenshot() {
 
 void RendererVulkan::RenderLinkCapture() {
     auto& capture = VideoCore::GetLinkCapture();
-    constexpr u32 width = VideoCore::LinkCapture::Width;
-    constexpr u32 height = VideoCore::LinkCapture::Height;
-    constexpr vk::DeviceSize size = width * height * 4;
+    const u32 width = capture.CurrentWidth();
+    const u32 height = capture.CurrentHeight();
+    const vk::DeviceSize size = vk::DeviceSize{width} * height * 4;
 
     // hand over the pictures the GPU has finished meanwhile (never wait for it)
     const bool bgra = main_present_window.GetSurfaceFormat() != vk::Format::eR8G8B8A8Unorm;
@@ -1230,17 +1230,22 @@ void RendererVulkan::RenderLinkCapture() {
             break; // keep the order
         }
         vmaInvalidateAllocation(instance.GetAllocator(), buf.allocation, 0, VK_WHOLE_SIZE);
-        capture.Submit(buf.mapped, bgra, false, buf.frame);
+        capture.Submit(buf.mapped, buf.width, buf.height, bgra, false, buf.frame);
         buf.pending = false;
     }
 
-    if (!capture.IsEnabled()) {
+    // off, or the size changed (top screen on/off): everything is made anew once the
+    // pictures under way are handed over
+    const bool resize = link_frame.image && (link_width != width || link_height != height);
+    if (!capture.IsEnabled() || resize) {
         if (link_frame.image && std::none_of(link_buffers.begin(), link_buffers.end(),
                                              [](const LinkBuffer& b) { return b.pending; })) {
             scheduler.Finish();
             ReleaseLinkCapture();
         }
-        return;
+        if (!capture.IsEnabled() || link_frame.image) {
+            return;
+        }
     }
     LinkBuffer& buf = link_buffers[link_slot];
     if (buf.pending) {
@@ -1250,6 +1255,8 @@ void RendererVulkan::RenderLinkCapture() {
 
     if (!link_frame.image) {
         main_present_window.RecreateFrame(&link_frame, width, height);
+        link_width = width;
+        link_height = height;
     }
     if (!buf.buffer) {
         const VkBufferCreateInfo buffer_info = {
@@ -1274,11 +1281,12 @@ void RendererVulkan::RenderLinkCapture() {
     }
 
     const Layout::FramebufferLayout layout =
-        VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout());
+        VideoCore::LinkCapture::MakeLayout(render_window.GetFramebufferLayout(),
+                                           capture.WithTop());
     DrawScreens(&link_frame, layout, false);
 
-    scheduler.Record([source_image = link_frame.image,
-                      staging_buffer = vk::Buffer{buf.buffer}](vk::CommandBuffer cmdbuf) {
+    scheduler.Record([source_image = link_frame.image, staging_buffer = vk::Buffer{buf.buffer},
+                      width, height](vk::CommandBuffer cmdbuf) {
         const vk::ImageSubresourceRange range{
             .aspectMask = vk::ImageAspectFlagBits::eColor,
             .baseMipLevel = 0,
@@ -1331,6 +1339,8 @@ void RendererVulkan::RenderLinkCapture() {
 
     buf.tick = scheduler.CurrentTick();
     buf.frame = current_frame;
+    buf.width = width;
+    buf.height = height;
     buf.pending = true;
     link_slot = (link_slot + 1) % link_buffers.size();
 }

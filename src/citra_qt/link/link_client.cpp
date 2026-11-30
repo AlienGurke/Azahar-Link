@@ -72,6 +72,10 @@ namespace {
 // the 3DS bottom screen
 constexpr int kWidth = 320;
 constexpr int kHeight = 240;
+// with the top screen (see VideoCore::LinkCapture): the capture, and the coded picture height
+constexpr int kTopW = 400;
+constexpr int kTopH = 480;
+constexpr int kTallH = 400 + LINK_H264_HEIGHT;
 constexpr int kTilesX = kWidth / 8;
 constexpr int kTiles = kTilesX * (kHeight / 8);
 static_assert(kTiles <= static_cast<int>(LINK_MAX_TILES), "tile index does not fit");
@@ -1762,6 +1766,8 @@ void Client::Worker(std::string host) {
             echo_ok = have_caps && (caps[0] & LINK_VIDCAP_ECHO);
             tile_lz4 = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4);
             tile_lz4x = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4X);
+            top_ok = have_caps && (caps[0] & LINK_VIDCAP_TOP);
+            top_wanted = false;
             if (have_caps && caps.size() >= 8) {
                 uint32_t tos;
                 std::memcpy(&tos, caps.data() + 4, 4);
@@ -1830,6 +1836,7 @@ void Client::Worker(std::string host) {
                     }
                     // melonDS is the active emulator on the 3DS: no buttons, no picture, no
                     // echo - only the state of the console
+                    top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
                     const bool now_idle = (pkt.flags & LINK_INPUT_IDLE) != 0;
                     if (now_idle != idle.load()) {
                         idle = now_idle;
@@ -2089,6 +2096,15 @@ void Client::VideoWorker() {
             if (h264_capable && h264.IsOpen()) {
                 h264_bitrate = std::max(2'000'000, static_cast<int>(h264_bitrate * 0.8));
                 h264.SetBitrate(h264_bitrate);
+            }
+        }
+        // the top screen: only with H.264 (tiles: later), while the 3DS shows it
+        {
+            const bool top = top_ok && top_wanted && h264_capable;
+            if (VideoCore::GetLinkCapture().WithTop() != top) {
+                VideoCore::GetLinkCapture().SetTop(top);
+                Log(top ? "video: the top screen goes to the 3DS too"
+                        : "video: only the bottom screen goes to the 3DS");
             }
         }
         // the option switched while connected: from the next picture on
@@ -3284,9 +3300,12 @@ namespace {
 // the picture turned for the 3DS framebuffer (coded column c, row r = screen x r,
 // y 239 - c) as I420. `m` turns R, G, B (0..255) into Y, U, V: row i = coefficients for
 // R, G, B and the constant (BT.601 TV range, see color_matrix)
+// With the top screen (`src` 400 x 480: top above, bottom below 40 pixels in) the coded
+// picture is 240 x 720: the top framebuffer (400 rows), then the bottom one (320 rows).
 void ToRotatedI420(const std::vector<uint16_t>& src, std::vector<uint8_t>& yuv,
                    const float (&m)[3][4]) {
-    constexpr int W = LINK_H264_WIDTH, H = LINK_H264_HEIGHT;
+    const bool tall = src.size() == static_cast<size_t>(kTopW * kTopH);
+    const int W = LINK_H264_WIDTH, H = tall ? kTallH : LINK_H264_HEIGHT;
     yuv.resize(W * H * 3 / 2);
     uint8_t* Y = yuv.data();
     uint8_t* U = Y + W * H;
@@ -3303,7 +3322,9 @@ void ToRotatedI420(const std::vector<uint16_t>& src, std::vector<uint8_t>& yuv,
         return static_cast<uint8_t>(v < 0 ? 0 : v > 255 ? 255 : v);
     };
     const auto rgb = [&](int r, int c, int& R, int& G, int& B) {
-        const uint16_t p = src[(239 - c) * kWidth + r];
+        const uint16_t p = !tall    ? src[(239 - c) * kWidth + r]
+                           : r < 400 ? src[(239 - c) * kTopW + r]
+                                     : src[(240 + 239 - c) * kTopW + 40 + (r - 400)];
         R = ((p >> 11) & 31) * 255 / 31;
         G = ((p >> 5) & 63) * 255 / 63;
         B = (p & 31) * 255 / 31;
@@ -3370,12 +3391,19 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
     // with its parity is there soon: 3 MB/s (a 25 KB frame of Mario Kart 7 with its parity
     // took ~19 ms at 2 MB/s); back to 2 MB/s while many packets get lost (h264_pace)
     const double kPaceBytesPerSec = h264_pace;
-    if (frame.size() != static_cast<size_t>(kWidth * kHeight)) {
+    const bool tall = frame.size() == static_cast<size_t>(kTopW * kTopH);
+    if (frame.size() != static_cast<size_t>(kWidth * kHeight) && !tall) {
         return;
     }
+    if (h264.IsOpen() && tall != h264_tall) {
+        // the top screen came or went: another picture size, a new encoder (key frame)
+        h264.Close();
+        video_resync = true;
+    }
     if (video_resync.exchange(false) || !h264.IsOpen()) {
+        h264_tall = tall;
         if (!h264.IsOpen() &&
-            !h264.Open(LINK_H264_WIDTH, LINK_H264_HEIGHT, 60, h264_bitrate)) {
+            !h264.Open(LINK_H264_WIDTH, tall ? kTallH : LINK_H264_HEIGHT, 60, h264_bitrate)) {
             Log("video: the H.264 encoder did not start - tiles instead");
             h264_failed = true;
             h264_capable = false;
@@ -3522,7 +3550,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame) {
         hdr.entryCount = static_cast<uint16_t>(is_parity ? last_len : len);
         hdr.flags = static_cast<uint16_t>((i << LINK_FRAME_INDEX_SHIFT) |
                                           (i + 1 == parts ? LINK_FRAME_LAST : 0) |
-                                          (key ? LINK_FRAME_KEY : 0));
+                                          (key ? LINK_FRAME_KEY : 0) | (tall ? LINK_FRAME_TOP : 0));
         pk.resize(sizeof(hdr) + len);
         std::memcpy(pk.data(), &hdr, sizeof(hdr));
         std::memcpy(pk.data() + sizeof(hdr),
