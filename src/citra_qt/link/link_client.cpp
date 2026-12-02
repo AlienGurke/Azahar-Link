@@ -86,6 +86,12 @@ int CodedHeight(uint32_t mode) {
 constexpr int kTilesX = kWidth / 8;
 constexpr int kTiles = kTilesX * (kHeight / 8);
 static_assert(kTiles <= static_cast<int>(LINK_MAX_TILES), "tile index does not fit");
+// Tiles of all screens, numbered one after the other: the bottom screen, then the top
+// screen's left eye and its right eye (on the 3DS: LINK_TILE_SCREEN_*, see LinkProto.h)
+constexpr int kTopTilesX = LINK_TOP_TILES_X;
+constexpr int kTopTiles = LINK_TOP_TILES;
+constexpr int kAllTiles = kTiles + 2 * kTopTiles;
+static_assert(kTopTiles <= static_cast<int>(LINK_TILE_INDEX_MASK) + 1, "tile index does not fit");
 
 int64_t NowMs() {
     using namespace std::chrono;
@@ -1778,6 +1784,7 @@ void Client::Worker(std::string host) {
             tile_lz4 = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4);
             tile_lz4x = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4X);
             top_ok = have_caps && (caps[0] & LINK_VIDCAP_TOP);
+            tile_top = have_caps && (caps[0] & LINK_VIDCAP_TILE_TOP);
             top_wanted = false;
             bottom_off = false;
             slider = 0;
@@ -2118,11 +2125,12 @@ void Client::VideoWorker() {
                 h264.SetBitrate(h264_bitrate);
             }
         }
-        // the top screen: only with H.264 (tiles: later), while the 3DS shows it. With the
-        // 3D slider up both eyes; with the bottom screen off on the 3DS only the top one
+        // the top screen while the 3DS shows it (H.264, or tiles on an old 3DS / with the
+        // H.264 option off). With the 3D slider up both eyes; with the bottom screen off on
+        // the 3DS only the top one
         {
             using VideoCore::LinkCapture;
-            const bool top = top_ok && top_wanted && h264_capable;
+            const bool top = top_wanted && (h264_capable ? top_ok : tile_top);
             const int sl = slider;
             const uint32_t mode = !top ? 0
                                        : LinkCapture::ModeTop |
@@ -2154,7 +2162,7 @@ void Client::VideoWorker() {
             if (want_h264) {
                 h264_force_key = true;
             } else {
-                tile_level.assign(kTiles, 255);
+                video_resync = true; // (all tiles again)
             }
             Log(want_h264 ? "video: switched to H.264" : "video: switched to tiles");
         }
@@ -2192,11 +2200,12 @@ void Client::VideoWorker() {
         // chosen to fit the WiFi, see TilePace). Measured by when the pictures were made, so
         // a 30 fps game at "20" gets an even 15, not 2-4-2-4. A picture that comes too soon
         // waits: the next one replaces it, or it goes out when no new one comes.
-        const bool same = got_frame && frame == last_frame;
+        const bool same = got_frame && frame == last_frame && frame_mode == last_frame_mode;
         bool send_now = false;
         if (got_frame && !same) {
             tile_same_count = 0;
             last_frame = frame;
+            last_frame_mode = frame_mode;
             {
                 // how many frames apart the game draws (2 = a 30 fps game)
                 const int64_t g = static_cast<int64_t>(h264_emu_frame - tile_last_emu);
@@ -2215,30 +2224,23 @@ void Client::VideoWorker() {
             tile_held = false;
             tile_sent_emu = tile_last_emu;
             tile_send_emu = tile_last_emu;
-            SendTiles(last_frame);
+            SendTiles(last_frame, last_frame_mode);
             TilePace();
         } else if (same && !tile_held && TilesPending() && NowMs() - tiles_sent_ms >= 30) {
             // still previews (or lost tiles) on the 3DS: sharpen them at once, not only with
             // every 8th unchanged frame (the test: coarse tiles stayed on still pictures)
-            SendTiles(frame);
+            SendTiles(frame, frame_mode);
         } else if (same && !tile_held && ++tile_same_count % 12 == 0) {
             // the slow refresh: 5 a second (lost packets are repaired through the receipts
             // anyway; 15 a second cost WiFi for a picture that stands still)
-            SendTiles(frame);
+            SendTiles(frame, frame_mode);
         } else if (!last_frame.empty() && !tile_held) {
             // nothing new (e.g. emulation paused): still repair lost tiles and
             // replace previews with the exact picture - but once all is exact, stop
-            bool pending = false;
-            for (const uint8_t l : tile_level) {
-                if (l != 0) {
-                    pending = true;
-                    break;
-                }
-            }
             // at most ~30 a second: the data rate per frame assumes a 30 fps picture (60 of
             // these went out once everything counted as lost, at 3 times the rate)
-            if (pending && NowMs() - tiles_sent_ms >= 30) {
-                SendTiles(last_frame);
+            if (TilesPending() && NowMs() - tiles_sent_ms >= 30) {
+                SendTiles(last_frame, last_frame_mode);
             }
         }
     }
@@ -2361,12 +2363,18 @@ void Client::TileSlower() {
 
 // tiles the 3DS does not have exactly yet (previews, lost ones)
 bool Client::TilesPending() const {
-    for (const uint8_t l : tile_level) {
-        if (l != 0) {
-            return true;
+    return TilesNotExact() > 0;
+}
+
+// how many tiles of the picture the 3DS does not have exactly yet
+size_t Client::TilesNotExact() const {
+    size_t n = 0;
+    for (size_t t = 0; t < tile_level.size(); t++) {
+        if (tile_level[t] != 0 && (t >= tile_active.size() || tile_active[t])) {
+            n++;
         }
     }
-    return false;
+    return n;
 }
 
 void Client::TilePace() {
@@ -2507,14 +2515,14 @@ void Client::ProcessAcks() {
 
 namespace {
 
-// Encodes one 8x8 tile (rows kWidth apart) as compactly as possible. Returns the
-// tile type and writes the payload (at most 128 bytes) into `out`.
-unsigned EncodeTile(const uint16_t* src, uint8_t* out, size_t& size) {
+// Encodes one 8x8 tile (rows `stride` apart - the picture's width) as compactly as
+// possible. Returns the tile type and writes the payload (at most 128 bytes) into `out`.
+unsigned EncodeTile(const uint16_t* src, int stride, uint8_t* out, size_t& size) {
     uint16_t pal[16];
     int n = 0;
     for (int y = 0; y < 8 && n <= 16; y++) {
         for (int x = 0; x < 8; x++) {
-            const uint16_t c = src[y * kWidth + x];
+            const uint16_t c = src[y * stride + x];
             int i = 0;
             while (i < n && pal[i] != c) {
                 i++;
@@ -2547,7 +2555,7 @@ unsigned EncodeTile(const uint16_t* src, uint8_t* out, size_t& size) {
         for (int y = 0; y < 8; y++) {
             uint8_t row = 0;
             for (int x = 0; x < 8; x++) {
-                if (index_of(src[y * kWidth + x])) {
+                if (index_of(src[y * stride + x])) {
                     row |= static_cast<uint8_t>(1 << x);
                 }
             }
@@ -2562,7 +2570,7 @@ unsigned EncodeTile(const uint16_t* src, uint8_t* out, size_t& size) {
         for (int y = 0; y < 8; y++) {
             uint16_t row = 0;
             for (int x = 0; x < 8; x++) {
-                row |= static_cast<uint16_t>(index_of(src[y * kWidth + x]) << (x * 2));
+                row |= static_cast<uint16_t>(index_of(src[y * stride + x]) << (x * 2));
             }
             std::memcpy(out + 8 + y * 2, &row, 2);
         }
@@ -2575,7 +2583,7 @@ unsigned EncodeTile(const uint16_t* src, uint8_t* out, size_t& size) {
         for (int y = 0; y < 8; y++) {
             uint32_t row = 0;
             for (int x = 0; x < 8; x++) {
-                row |= static_cast<uint32_t>(index_of(src[y * kWidth + x])) << (x * 4);
+                row |= static_cast<uint32_t>(index_of(src[y * stride + x])) << (x * 4);
             }
             std::memcpy(out + 32 + y * 4, &row, 4);
         }
@@ -2583,21 +2591,21 @@ unsigned EncodeTile(const uint16_t* src, uint8_t* out, size_t& size) {
         return LINK_TILE_PAL16;
     }
     for (int y = 0; y < 8; y++) {
-        std::memcpy(out + y * 16, &src[y * kWidth], 16);
+        std::memcpy(out + y * 16, &src[y * stride], 16);
     }
     size = 128;
     return LINK_TILE_RAW;
 }
 
 // lossy previews: average 2x2 (HALF, 4x4 result) or 4x4 (QUARTER, 2x2 result) blocks
-void EncodeReduced(const uint16_t* src, int block, uint16_t* out) {
+void EncodeReduced(const uint16_t* src, int stride, int block, uint16_t* out) {
     const int n = 8 / block;
     for (int by = 0; by < n; by++) {
         for (int bx = 0; bx < n; bx++) {
             unsigned r = 0, g = 0, b = 0;
             for (int dy = 0; dy < block; dy++) {
                 for (int dx = 0; dx < block; dx++) {
-                    const uint16_t c = src[(by * block + dy) * kWidth + bx * block + dx];
+                    const uint16_t c = src[(by * block + dy) * stride + bx * block + dx];
                     r += c >> 11;
                     g += (c >> 5) & 0x3F;
                     b += c & 0x1F;
@@ -2618,20 +2626,20 @@ struct EncTile {
     uint8_t data[128];
 };
 
-void MakeLevel(EncTile& e, const uint16_t* src, uint8_t level) {
+void MakeLevel(EncTile& e, const uint16_t* src, int stride, uint8_t level) {
     e.level = level;
     if (level == 0) {
-        e.type = EncodeTile(src, e.data, e.size);
+        e.type = EncodeTile(src, stride, e.data, e.size);
     } else {
         uint16_t px[16];
-        EncodeReduced(src, level == 1 ? 2 : 4, px);
+        EncodeReduced(src, stride, level == 1 ? 2 : 4, px);
         e.type = level == 1 ? LINK_TILE_HALF : LINK_TILE_QUARTER;
         e.size = level == 1 ? 32 : 8;
         std::memcpy(e.data, px, e.size);
         // exact encodings that are already tiny are never worth reducing
         uint8_t tmp[128];
         size_t exact_size;
-        const unsigned exact_type = EncodeTile(src, tmp, exact_size);
+        const unsigned exact_type = EncodeTile(src, stride, tmp, exact_size);
         if (exact_size <= e.size) {
             e.type = exact_type;
             e.size = exact_size;
@@ -2641,8 +2649,38 @@ void MakeLevel(EncTile& e, const uint16_t* src, uint8_t level) {
     }
 }
 
-int TileBase(int t) {
-    return (t / kTilesX) * 8 * kWidth + (t % kTilesX) * 8;
+// the screen of tile t (LINK_TILE_SCREEN_*) and its number there
+unsigned TileScreen(int t) {
+    return t < kTiles               ? LINK_TILE_SCREEN_BOTTOM
+           : t < kTiles + kTopTiles ? LINK_TILE_SCREEN_TOP
+                                    : LINK_TILE_SCREEN_RIGHT;
+}
+int TileLocal(int t) {
+    return t < kTiles ? t : (t - kTiles) % kTopTiles;
+}
+// whether a picture of this capture mode holds tile t
+bool TileInMode(int t, uint32_t mode) {
+    const bool top = (mode & CaptureMode::ModeTop) != 0;
+    switch (TileScreen(t)) {
+    case LINK_TILE_SCREEN_BOTTOM:
+        return !top || !(mode & CaptureMode::ModeNoBottom);
+    case LINK_TILE_SCREEN_TOP:
+        return top;
+    default:
+        return top && (mode & CaptureMode::ModeStereo);
+    }
+}
+// where tile t starts in a picture of this mode (see LinkCapture: the top screen at the
+// top left, its right eye 400 pixels further, the bottom screen below it 40 pixels in)
+int TileBase(int t, uint32_t mode) {
+    const int sw = static_cast<int>(CaptureMode::WidthOf(mode));
+    if (t < kTiles) {
+        const bool top = (mode & CaptureMode::ModeTop) != 0;
+        return ((t / kTilesX) * 8 + (top ? 240 : 0)) * sw + (t % kTilesX) * 8 + (top ? 40 : 0);
+    }
+    const int l = TileLocal(t);
+    return (l / kTopTilesX) * 8 * sw + (l % kTopTilesX) * 8 +
+           (TileScreen(t) == LINK_TILE_SCREEN_RIGHT ? 400 : 0);
 }
 
 } // namespace
@@ -2761,7 +2799,7 @@ void Client::PackTilePackets(std::vector<std::vector<uint8_t>>& packets,
     packet_tiles = std::move(out_tiles);
 }
 
-void Client::SendTiles(const std::vector<uint16_t>& frame) {
+void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
     // Rule: every tile whose content changed is sent in the same update, so the
     // 3DS never shows a mix of old and new. The data rate follows the WiFi (less when
     // packets get lost); a frame may take up to kMaxFrameSeconds of it. Big changes
@@ -2769,18 +2807,20 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
     // arrive meanwhile are skipped, their changes go with the next one. Only if a
     // frame would take longer are tiles sent coarser (half, then quarter
     // resolution). Spare budget sharpens previews and refreshes a few tiles.
-    // every tile again now and then, in case one went wrong unnoticed: all 1200 in ~75 frames
-    constexpr int kRefreshPerFrame = 16;
+    // The top screen (and its right eye) are tiles of the same picture (see TileBase).
     constexpr double kMinRate = 0.5e6, kMaxRate = 4.0e6; // bytes per second
     constexpr double kMaxFrameSeconds = 0.09;
 
-    if (frame.size() != static_cast<size_t>(kWidth * kHeight)) {
+    const int stride = static_cast<int>(CaptureMode::WidthOf(mode));
+    if (frame.size() != static_cast<size_t>(stride) * CaptureMode::HeightOf(mode)) {
         return;
     }
     const auto encode_t0 = std::chrono::steady_clock::now();
-    if (video_resync.exchange(false) || shown_source.size() != frame.size()) {
-        shown_source.assign(frame.size(), 0);
-        tile_level.assign(kTiles, 255); // send everything
+    if (video_resync.exchange(false) || shown_tiles.size() != static_cast<size_t>(kAllTiles) * 64) {
+        shown_tiles.assign(static_cast<size_t>(kAllTiles) * 64, 0);
+        tile_level.assign(kAllTiles, 255); // send everything
+        tile_active.assign(kAllTiles, 0);
+        tiles_mode_valid = false;
         in_flight.clear();
         {
             std::scoped_lock lock{video_mutex};
@@ -2792,6 +2832,31 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
         budget_bytes = 1.5e6; // the data rate, bytes per second
         stat_received = stat_lost = 0;
     }
+    // the screens in the picture: one that comes newly into it is sent whole (the 3DS has
+    // nothing or an old picture there); the 3DS learns the layout from a META entry
+    if (!tiles_mode_valid || mode != tiles_mode) {
+        active_tiles.clear();
+        for (int t = 0; t < kAllTiles; t++) {
+            const bool on = TileInMode(t, mode);
+            if (on && !tile_active[t]) {
+                tile_level[t] = 255;
+            } else if (!on) {
+                tile_level[t] = 0; // (nothing pending for it)
+            }
+            tile_active[t] = on;
+            if (on) {
+                active_tiles.push_back(static_cast<uint16_t>(t));
+            }
+        }
+        tiles_mode = mode;
+        tiles_mode_valid = true;
+        tiles_layout_due = true;
+        refresh_cursor = scan_start = 0;
+    }
+    const bool with_top = (mode & CaptureMode::ModeTop) != 0;
+    const int n_active = static_cast<int>(active_tiles.size());
+    // every tile again now and then, in case one went wrong unnoticed: all in ~75 frames
+    const int refresh_per_frame = std::max(16, n_active / 75);
 
     // adapt the data rate: more while the WiFi keeps up, less when packets get lost
     if (stat_received + stat_lost >= 30) {
@@ -2835,17 +2900,30 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
     // with the 3DS pacing by time stamps a frame must be out within one picture of a 30 fps
     // game (else it is late and the next one waits): bigger changes come as previews first
     // (packed with LZ4, the same bytes on the air hold that much more)
-    const size_t budget = static_cast<size_t>(
-        // (at most a 30 fps period's worth even at a lower rate: a bigger picture takes the
-        // WiFi longer than a frame, and then everything waits - the time left over sharpens)
-        bytes_per_sec * (tile_ts ? std::min(tile_div / 60.0, 1.0 / 30.0) : kMaxFrameSeconds) /
-        (tile_lz4 ? std::clamp(lz4_ratio, 0.35, 1.0) : 1.0) /
-        (tile_rs ? 4.0 / 3.0 : 1.0)); // the parity goes out too (a third extra)
+    // (at most a 30 fps period's worth even at a lower rate: a bigger picture takes the
+    // WiFi longer than a frame, and then everything waits - the time left over sharpens)
+    double window = tile_ts ? std::min(tile_div / 60.0, 1.0 / 30.0) : kMaxFrameSeconds;
+    if (with_top) {
+        // with the top screen far more changes (3D games move everywhere): a picture may take
+        // longer, as set ("With the top picture": sharper 15, balanced 20, smoother 30 a
+        // second at most) - the steady rate (TilePace) follows from that
+        constexpr double kTopWindow[3] = {1.0 / 15.0, 1.0 / 20.0, 1.0 / 30.0};
+        window = std::max(window, kTopWindow[std::clamp(top_quality.load(), 0, 2)]);
+    }
+    const double packed = tile_lz4 ? std::clamp(lz4_ratio, 0.35, 1.0) : 1.0;
+    size_t budget = static_cast<size_t>(bytes_per_sec * window / packed /
+                                        (tile_rs ? 4.0 / 3.0 : 1.0)); // the parity goes out too
+    // no more packets than the 3DS can repair (it keeps a frame's packets for that)
+    const size_t max_packets = tile_top ? LINK_TILE_MAX_PACKETS_TOP : LINK_TILE_MAX_PACKETS;
+    budget = std::min(budget, static_cast<size_t>((max_packets - 16) *
+                                                  (LINK_FRAME_MAX_BYTES - sizeof(LinkFramePacket)) /
+                                                  packed));
 
     auto content_changed = [&](int t) {
-        const int base = TileBase(t);
+        const uint16_t* src = &frame[TileBase(t, mode)];
+        const uint16_t* had = &shown_tiles[static_cast<size_t>(t) * 64];
         for (int y = 0; y < 8; y++) {
-            if (std::memcmp(&frame[base + y * kWidth], &shown_source[base + y * kWidth], 16) != 0) {
+            if (std::memcmp(src + y * stride, had + y * 8, 16) != 0) {
                 return true;
             }
         }
@@ -2854,16 +2932,16 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
 
     // 1) mandatory: changed content or unknown state (lost packets)
     std::vector<EncTile> must;
-    std::vector<uint8_t> is_must(kTiles, 0);
+    std::vector<uint8_t> is_must(kAllTiles, 0);
     size_t total = 0;
-    for (int t = 0; t < kTiles; t++) {
+    for (const uint16_t t : active_tiles) {
         if (tile_level[t] != 255 && !content_changed(t)) {
             continue;
         }
         is_must[t] = 1;
         EncTile e;
         e.t = t;
-        MakeLevel(e, &frame[TileBase(t)], 0);
+        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0);
         total += 2 + e.size;
         must.push_back(e);
     }
@@ -2885,7 +2963,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
                 continue;
             }
             const size_t before = e.size;
-            MakeLevel(e, &frame[TileBase(e.t)], level);
+            MakeLevel(e, &frame[TileBase(e.t, mode)], stride, level);
             total = total - before + e.size;
         }
     }
@@ -2893,14 +2971,18 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
     // 2) optional, with what is left: sharpen previews, refresh a few tiles
     std::vector<EncTile> extra;
     size_t room = total < budget ? budget - total : 0;
-    std::vector<uint8_t> is_refresh(kTiles, 0);
-    for (int i = 0; i < kRefreshPerFrame; i++) {
-        is_refresh[(refresh_cursor + static_cast<uint32_t>(i)) % kTiles] = 1;
+    std::vector<uint8_t> is_refresh(kAllTiles, 0);
+    const uint32_t n_list = static_cast<uint32_t>(n_active);
+    if (n_list > 0) {
+        for (int i = 0; i < refresh_per_frame; i++) {
+            is_refresh[active_tiles[(refresh_cursor + static_cast<uint32_t>(i)) % n_list]] = 1;
+        }
+        refresh_cursor = (refresh_cursor + static_cast<uint32_t>(refresh_per_frame)) % n_list;
     }
-    refresh_cursor = (refresh_cursor + kRefreshPerFrame) % kTiles;
     int last_extra = -1;
-    for (int i = 0; i < kTiles && room > 12; i++) {
-        const int t = static_cast<int>((scan_start + static_cast<uint32_t>(i)) % kTiles);
+    for (int i = 0; i < n_active && room > 12; i++) {
+        const int pos = static_cast<int>((scan_start + static_cast<uint32_t>(i)) % n_list);
+        const int t = active_tiles[pos];
         if (is_must[t]) {
             continue;
         }
@@ -2909,22 +2991,23 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
         }
         EncTile e;
         e.t = t;
-        MakeLevel(e, &frame[TileBase(t)], 0);
+        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0);
         if (2 + e.size > room && tile_level[t] == 2) {
-            MakeLevel(e, &frame[TileBase(t)], 1); // at least one step sharper
+            MakeLevel(e, &frame[TileBase(t, mode)], stride, 1); // at least one step sharper
         }
         if (2 + e.size > room || (e.level >= tile_level[t] && !is_refresh[t])) {
             continue;
         }
         room -= 2 + e.size;
         extra.push_back(e);
-        last_extra = t;
+        last_extra = pos;
     }
     if (last_extra >= 0) {
-        scan_start = static_cast<uint32_t>((last_extra + 1) % kTiles);
+        scan_start = static_cast<uint32_t>(last_extra + 1) % n_list;
     }
 
-    if (must.empty() && extra.empty()) {
+    // (a new layout goes out even without tiles: e.g. 3D switched off, the right eye goes)
+    if (must.empty() && extra.empty() && !(tile_top && tiles_layout_due)) {
         return;
     }
     const auto send_t0 = std::chrono::steady_clock::now();
@@ -2966,7 +3049,9 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
             finish();
             cur.resize(sizeof(LinkFramePacket));
         }
-        const uint16_t head = static_cast<uint16_t>(e.t | (e.type << LINK_TILE_TYPE_SHIFT));
+        const uint16_t head = static_cast<uint16_t>(TileLocal(e.t) |
+                                                    (TileScreen(e.t) << LINK_TILE_SCREEN_SHIFT) |
+                                                    (e.type << LINK_TILE_TYPE_SHIFT));
         const size_t off = cur.size();
         cur.resize(off + need);
         std::memcpy(&cur[off], &head, 2);
@@ -2974,9 +3059,10 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
         cur_entries++;
         cur_tiles.push_back(static_cast<uint16_t>(e.t));
 
-        const int base = TileBase(e.t);
+        const uint16_t* src = &frame[TileBase(e.t, mode)];
+        uint16_t* had = &shown_tiles[static_cast<size_t>(e.t) * 64];
         for (int y = 0; y < 8; y++) {
-            std::memcpy(&shown_source[base + y * kWidth], &frame[base + y * kWidth], 16);
+            std::memcpy(had + y * 8, src + y * stride, 16);
         }
         tile_level[e.t] = e.level;
     };
@@ -2995,10 +3081,29 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
         }
         tile_last_made = made_ms;
         cur.resize(sizeof(LinkFramePacket) + 6);
-        const uint16_t head = static_cast<uint16_t>(LINK_TILE_META << LINK_TILE_TYPE_SHIFT);
+        const uint16_t head = static_cast<uint16_t>((LINK_TILE_META << LINK_TILE_TYPE_SHIFT) |
+                                                    LINK_TILE_META_TIME);
         std::memcpy(&cur[sizeof(LinkFramePacket)], &head, 2);
         std::memcpy(&cur[sizeof(LinkFramePacket) + 2], &made_ms, 4);
         cur_entries = 1;
+    }
+    if (tile_top) {
+        // what the picture holds (every frame: one that gets lost costs nothing then)
+        const uint32_t layout =
+            (with_top ? LINK_FRAME_TOP : 0u) |
+            (with_top && (mode & CaptureMode::ModeStereo) ? LINK_FRAME_STEREO : 0u) |
+            (with_top && (mode & CaptureMode::ModeNoBottom) ? LINK_FRAME_NOBOTTOM : 0u);
+        if (cur.empty()) {
+            cur.resize(sizeof(LinkFramePacket));
+        }
+        const size_t off = cur.size();
+        cur.resize(off + 6);
+        const uint16_t head = static_cast<uint16_t>((LINK_TILE_META << LINK_TILE_TYPE_SHIFT) |
+                                                    LINK_TILE_META_LAYOUT);
+        std::memcpy(&cur[off], &head, 2);
+        std::memcpy(&cur[off + 2], &layout, 4);
+        cur_entries++;
+        tiles_layout_due = false;
     }
     for (const EncTile& e : must) {
         add(e);
@@ -3039,7 +3144,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame) {
     const size_t k = packets.size();
     // Reed-Solomon parity (see LinkProto.h): about half extra, at least 2, at most 15
     // about a third extra (at least 2): each byte more takes WiFi time from the buttons
-    const size_t groups = !tile_rs || k > LINK_TILE_MAX_PACKETS
+    const size_t groups = !tile_rs || k > max_packets
                               ? 0
                               : std::min<size_t>(LINK_TILE_MAX_PARITY,
                                                  std::max<size_t>(2, (k + 2) / 3));
@@ -3321,8 +3426,7 @@ void Client::VideoStats(int64_t now) {
                                 stats_send_max_ms,
                                 stats_frames ? stats_encode_ms / stats_frames : 0.0,
                                 60 / tile_div,
-                                std::count_if(tile_level.begin(), tile_level.end(),
-                                              [](uint8_t l) { return l != 0; }),
+                                TilesNotExact(),
                                 VideoCore::GetLinkCapture().skipped.exchange(0)));
             }
             if (stats_cmp_raw > 0 && tile_lz4) {

@@ -235,6 +235,7 @@ private:
     void TileSlower();
     bool TileDivFits(int d) const;
     bool TilesPending() const;
+    size_t TilesNotExact() const;
     double tile_content_gap = 2;      // tiles: frames between the game's pictures, lately
     void TilePace();
     int tile_div = 2;                 // tiles: a picture every tile_div-th Azahar frame
@@ -253,7 +254,7 @@ private:
     int64_t tiles_rate_last_ms = 0;
     std::atomic<bool> queue_squeeze{false};
     int64_t stats_ack_delay_sum = 0, stats_ack_delay_n = 0, stats_ack_delay_max = 0, stats_queue_cuts = 0;
-    void SendTiles(const std::vector<uint16_t>& frame);
+    void SendTiles(const std::vector<uint16_t>& frame, uint32_t mode);
     void PackTilePackets(std::vector<std::vector<uint8_t>>& packets,
                          std::vector<std::vector<uint16_t>>& packet_tiles);
     void SendH264(const std::vector<uint16_t>& frame, uint32_t mode);
@@ -298,6 +299,7 @@ private:
     bool tile_lz4 = false;            // tiles: the 3DS unpacks LZ4 packets
     bool tile_lz4x = false;           // ... with the packed size in the packet (MDFX)
     bool top_ok = false;              // the 3DS can show the top screen (H.264, LINK_VIDCAP_TOP)
+    bool tile_top = false;            // ... as tiles too (LINK_VIDCAP_TILE_TOP)
     uint32_t h264_mode = 0;           // the encoder is open for this picture (LinkCapture::Mode*)
     // H.264: the packets of a frame go out (paced) from their own thread while the next
     // frame is converted and encoded. One frame may wait while one goes out.
@@ -418,8 +420,15 @@ private:
 
     // video: what the 3DS should show
     std::mutex video_mutex; // guards the receipts below
-    std::vector<uint16_t> shown_source;
+    // tiles: what the 3DS has of each (64 pixels per tile; bottom screen, top left eye,
+    // top right eye - see kAllTiles), and how exactly
+    std::vector<uint16_t> shown_tiles;
     std::vector<uint8_t> tile_level; // 0 exact, 1 half, 2 quarter, 255 unknown -> resend
+    std::vector<uint8_t> tile_active;   // the tile is in the picture (its screen is sent)
+    std::vector<uint16_t> active_tiles; // ... the list of them
+    uint32_t tiles_mode = 0;            // the capture mode they are for
+    bool tiles_mode_valid = false;
+    bool tiles_layout_due = false;      // tell the 3DS the layout even without tiles
     std::vector<uint16_t> last_frame;
     struct SentPacket {
         uint32_t seq;

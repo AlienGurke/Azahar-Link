@@ -504,6 +504,24 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
    are repeated in this frame. So once every packet from baseSeq to the end of
    this frame has arrived, the 3DS has a consistent picture and may show it. */
 #define LINK_TILE_INDEX_MASK 0x07FFu
+/* The top screen as tiles too (only if the 3DS reports LINK_VIDCAP_TILE_TOP and asks with
+   LINK_INPUT_TOP): bits 11-12 of an entry's u16 say the screen - 0 the bottom one (as
+   before), 1 the top screen (left eye), 2 its right eye (3D). The top screen is 400x240 =
+   50x30 tiles, numbered row by row, as it looks (not turned). Every frame then starts with
+   a META entry index 1: u32 LINK_FRAME_TOP / LINK_FRAME_STEREO / LINK_FRAME_NOBOTTOM - what
+   the picture holds. A screen (or eye) that comes newly into it is sent whole in that
+   frame. Such frames may have up to LINK_TILE_MAX_PACKETS_TOP packets. */
+#define LINK_TILE_SCREEN_SHIFT 11
+#define LINK_TILE_SCREEN_MASK  3u
+#define LINK_TILE_SCREEN_BOTTOM 0u
+#define LINK_TILE_SCREEN_TOP    1u
+#define LINK_TILE_SCREEN_RIGHT  2u
+#define LINK_TOP_TILES_X    50
+#define LINK_TOP_TILES_Y    30
+#define LINK_TOP_TILES      (LINK_TOP_TILES_X * LINK_TOP_TILES_Y)
+#define LINK_VIDCAP_TILE_TOP 256u   /* tiles: can show the top screen (see above) */
+#define LINK_TILE_META_TIME   0     /* META index 0: the time stamp */
+#define LINK_TILE_META_LAYOUT 1     /* META index 1: the layout (LINK_FRAME_TOP ...) */
 #define LINK_TILE_TYPE_SHIFT 13
 #define LINK_TILE_RAW       0u
 #define LINK_TILE_SOLID_T   1u
@@ -516,6 +534,7 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_TILEPAR_MAGIC  0x5054444Du /* "MDTP" */
 #define LINK_TILE_MAX_PARITY 15
 #define LINK_TILE_MAX_PACKETS 128   /* more packets in a frame: no parity for it */
+#define LINK_TILE_MAX_PACKETS_TOP 192   /* the same with LINK_VIDCAP_TILE_TOP */
 
 #define LINK_FRAME_LAST     1u
 #define LINK_FRAME_INDEX_SHIFT 1
