@@ -2136,10 +2136,25 @@ void Client::VideoWorker() {
         {
             using VideoCore::LinkCapture;
             const bool top = top_wanted && (h264_capable ? top_ok : tile_top);
+            // 3D once the slider is clearly up, off once it is clearly down, each only after
+            // 0.3 s (the test: a slider near the bottom switched 3D on and off every second -
+            // and each time the right eye went anew)
             const int sl = slider;
+            {
+                const bool want = stereo_on ? sl > 4 : sl >= 16;
+                const int64_t now = NowMs();
+                if (want == stereo_on) {
+                    stereo_since_ms = 0;
+                } else if (stereo_since_ms == 0) {
+                    stereo_since_ms = now;
+                } else if (now - stereo_since_ms >= 300) {
+                    stereo_on = want;
+                    stereo_since_ms = 0;
+                }
+            }
             const uint32_t mode = !top ? 0
                                        : LinkCapture::ModeTop |
-                                             (sl > 0 ? LinkCapture::ModeStereo : 0) |
+                                             (stereo_on ? LinkCapture::ModeStereo : 0) |
                                              (bottom_off ? LinkCapture::ModeNoBottom : 0);
             // the game draws 3D as the slider of the real 3DS says (else as set in Azahar)
             Service::HID::LinkController::SetSlider(top ? (sl * 100 + 127) / 255 : -1);
@@ -2404,7 +2419,10 @@ void Client::TilePace() {
         tile_room_since = now;
         return;
     }
-    const bool room = tile_frame_bytes * (60.0 / faster) < 0.6 * budget_bytes &&
+    // (with the top screen a picture is sized for 30 a second at ~70 % of the rate: going
+    // faster may then use more of it)
+    const double room_share = (tiles_mode & CaptureMode::ModeTop) ? 0.8 : 0.6;
+    const bool room = tile_frame_bytes * (60.0 / faster) < room_share * budget_bytes &&
                       now - queue_cut_ms > 3000;
     if (!room) {
         tile_room_since = now;
@@ -2776,6 +2794,39 @@ void MakeLevel(EncTile& e, const uint16_t* src, int stride, uint8_t level, bool 
     }
 }
 
+// runs fn(i) for i = 0 .. n-1 on several threads (tiles of a picture: the top screen as BC1
+// took ~14 ms on one)
+template <typename Fn>
+void ParallelFor(size_t n, Fn fn) {
+    const size_t threads =
+        std::min<size_t>(std::max(1u, std::thread::hardware_concurrency()), 8);
+    if (n < 256 || threads < 2) {
+        for (size_t i = 0; i < n; i++) {
+            fn(i);
+        }
+        return;
+    }
+    std::vector<std::thread> pool;
+    const size_t chunk = (n + threads - 1) / threads;
+    for (size_t k = 1; k < threads; k++) {
+        const size_t a = k * chunk, b = std::min(n, a + chunk);
+        if (a >= b) {
+            break;
+        }
+        pool.emplace_back([a, b, &fn] {
+            for (size_t i = a; i < b; i++) {
+                fn(i);
+            }
+        });
+    }
+    for (size_t i = 0; i < std::min(n, chunk); i++) {
+        fn(i);
+    }
+    for (auto& th : pool) {
+        th.join();
+    }
+}
+
 // the screen of tile t (LINK_TILE_SCREEN_*) and its number there
 unsigned TileScreen(int t) {
     return t < kTiles               ? LINK_TILE_SCREEN_BOTTOM
@@ -3040,7 +3091,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         // What moves comes as BC1 then (smoother: more of it, less data) and gets exact once
         // it stands still.
         constexpr double kTopFps[3] = {15.0, 30.0, 30.0};
-        constexpr double kTopShare[3] = {0.8, 0.8, 0.65};
+        constexpr double kTopShare[3] = {0.75, 0.7, 0.55};
         const int q = std::clamp(top_quality.load(), 0, 2);
         window = kTopShare[q] / kTopFps[q];
     }
@@ -3075,9 +3126,38 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         is_must[t] = 1;
         EncTile e;
         e.t = t;
-        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0, bc1);
-        total += 2 + e.size;
         must.push_back(e);
+    }
+    ParallelFor(must.size(), [&](size_t i) {
+        MakeLevel(must[i], &frame[TileBase(must[i].t, mode)], stride, 0, bc1);
+    });
+    for (const EncTile& e : must) {
+        total += 2 + e.size;
+    }
+    // too much: the coarser form of every tile it would make smaller, made at once (BC1 is
+    // the slow part)
+    std::vector<EncTile> coarse;
+    if (total > budget) {
+        coarse.resize(must.size());
+        ParallelFor(must.size(), [&](size_t i) {
+            EncTile& c = coarse[i];
+            c.t = must[i].t;
+            c.level = 0;
+            if (must[i].size <= 32) {
+                return; // (exact is no bigger)
+            }
+            const uint16_t* src = &frame[TileBase(c.t, mode)];
+            c.level = 1;
+            c.type = LINK_TILE_HALF;
+            c.size = 32;
+            if (bc1) {
+                EncodeBc1(src, stride, c.data);
+            } else {
+                uint16_t px[16];
+                EncodeReduced(src, stride, 2, px);
+                std::memcpy(c.data, px, 32);
+            }
+        });
     }
 
     // degrade the biggest tiles step by step until everything fits
@@ -3105,7 +3185,14 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
                 continue;
             }
             const size_t before = e.size;
-            MakeLevel(e, &frame[TileBase(e.t, mode)], stride, level, bc1);
+            if (level == 1) {
+                if (coarse[i].level != 1) {
+                    continue; // (exact is as small)
+                }
+                e = coarse[i];
+            } else {
+                MakeLevel(e, &frame[TileBase(e.t, mode)], stride, level, bc1);
+            }
             total = total - before + e.size;
         }
     }
