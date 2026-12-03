@@ -1776,15 +1776,19 @@ void Client::Worker(std::string host) {
             std::vector<uint8_t> caps;
             const bool have_caps = Request(LINK_CMD_VIDEOCAPS, nullptr, 0, st, &caps) &&
                                    st == LINK_OK && caps.size() >= 4;
-            const bool supported =
-                H264Encoder::Available() && have_caps && (caps[0] & LINK_VIDCAP_H264);
-            tile_rs = have_caps && (caps[0] & LINK_VIDCAP_TILE_RS);
-            tile_ts = have_caps && (caps[0] & LINK_VIDCAP_TILE_TS);
-            echo_ok = have_caps && (caps[0] & LINK_VIDCAP_ECHO);
-            tile_lz4 = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4);
-            tile_lz4x = have_caps && (caps[0] & LINK_VIDCAP_TILE_LZ4X);
-            top_ok = have_caps && (caps[0] & LINK_VIDCAP_TOP);
-            tile_top = have_caps && (caps[0] & LINK_VIDCAP_TILE_TOP);
+            // (a u32: LINK_VIDCAP_TILE_TOP is beyond the first byte)
+            uint32_t vc = 0;
+            if (have_caps) {
+                std::memcpy(&vc, caps.data(), 4);
+            }
+            const bool supported = H264Encoder::Available() && (vc & LINK_VIDCAP_H264);
+            tile_rs = (vc & LINK_VIDCAP_TILE_RS) != 0;
+            tile_ts = (vc & LINK_VIDCAP_TILE_TS) != 0;
+            echo_ok = (vc & LINK_VIDCAP_ECHO) != 0;
+            tile_lz4 = (vc & LINK_VIDCAP_TILE_LZ4) != 0;
+            tile_lz4x = (vc & LINK_VIDCAP_TILE_LZ4X) != 0;
+            top_ok = (vc & LINK_VIDCAP_TOP) != 0;
+            tile_top = (vc & LINK_VIDCAP_TILE_TOP) != 0;
             top_wanted = false;
             bottom_off = false;
             slider = 0;
@@ -1801,7 +1805,7 @@ void Client::Worker(std::string host) {
             h264_supported = supported;
             h264_failed = false;
             h264_capable = can;
-            h264_rs = supported && (caps[0] & LINK_VIDCAP_H264_RS);
+            h264_rs = supported && (vc & LINK_VIDCAP_H264_RS) != 0;
             h264_silent = 0;
             linkGfInit();
             video_resync = true;
