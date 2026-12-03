@@ -3033,14 +3033,16 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
     // WiFi longer than a frame, and then everything waits - the time left over sharpens)
     double window = tile_ts ? std::min(tile_div / 60.0, 1.0 / 30.0) : kMaxFrameSeconds;
     if (with_top) {
-        // with the top screen far more changes (3D games move everywhere): a picture may take
-        // longer, as set ("With the top picture"). Sharper: up to 1/15 s, mostly exact tiles
-        // at ~15 a second. Balanced and smoother: 1/30 s - what moves comes as BC1 (smoother:
-        // only as long as a 30 fps picture is due, see TilePace) and gets exact once still.
-        // (The test with 1/20 s and half-size previews: ~10 pictures a second, 100 KB each.)
-        constexpr double kTopWindow[3] = {1.0 / 15.0, 1.0 / 30.0, 1.0 / 30.0};
+        // with the top screen far more changes (3D games move everywhere). A picture gets what
+        // the WiFi carries at the rate aimed for ("With the top picture": sharper 15 a second,
+        // balanced and smoother 30), with room to spare - else the steady rate (TilePace)
+        // halves: the test with a whole 1/30 s each gave ~90 KB pictures at only 15 a second.
+        // What moves comes as BC1 then (smoother: more of it, less data) and gets exact once
+        // it stands still.
+        constexpr double kTopFps[3] = {15.0, 30.0, 30.0};
+        constexpr double kTopShare[3] = {0.8, 0.8, 0.65};
         const int q = std::clamp(top_quality.load(), 0, 2);
-        window = q == 2 ? std::min(window, kTopWindow[q]) : std::max(window, kTopWindow[q]);
+        window = kTopShare[q] / kTopFps[q];
     }
     const double packed = tile_lz4 ? std::clamp(lz4_ratio, 0.35, 1.0) : 1.0;
     size_t budget = static_cast<size_t>(bytes_per_sec * window / packed /
@@ -3084,8 +3086,16 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         for (size_t i = 0; i < idx.size(); i++) {
             idx[i] = i;
         }
-        std::sort(idx.begin(), idx.end(),
-                  [&](size_t a, size_t b) { return must[a].size > must[b].size; });
+        // with the top screen the bottom one gets coarser first (the eyes are on the top)
+        std::sort(idx.begin(), idx.end(), [&](size_t a, size_t b) {
+            if (with_top) {
+                const bool ba = must[a].t < kTiles, bb = must[b].t < kTiles;
+                if (ba != bb) {
+                    return ba;
+                }
+            }
+            return must[a].size > must[b].size;
+        });
         for (const size_t i : idx) {
             if (total <= budget) {
                 break;
