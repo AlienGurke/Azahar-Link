@@ -522,6 +522,14 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_VIDCAP_TILE_TOP 256u   /* tiles: can show the top screen (see above) */
 #define LINK_TILE_META_TIME   0     /* META index 0: the time stamp */
 #define LINK_TILE_META_LAYOUT 1     /* META index 1: the layout (LINK_FRAME_TOP ...) */
+/* Tiles as BC1 (only if the 3DS reports LINK_VIDCAP_TILE_BC1; the PC then sets
+   LINK_FRAME_BC1 in the layout META entry): type LINK_TILE_HALF (32 bytes) is then four
+   4x4 blocks (top left, top right, bottom left, bottom right), each u16 c0, u16 c1
+   (RGB565), u32 indices (pixel i of the block, row by row, in bits 2i..2i+1): 0 = c0,
+   1 = c1, 2 = (2*c0 + c1) / 3, 3 = (c0 + 2*c1) / 3 - per channel (5/6/5 bits), rounded
+   down. Much closer to the picture than the half resolution, in the same size. */
+#define LINK_VIDCAP_TILE_BC1 512u
+#define LINK_FRAME_BC1       0x0800u
 #define LINK_TILE_TYPE_SHIFT 13
 #define LINK_TILE_RAW       0u
 #define LINK_TILE_SOLID_T   1u

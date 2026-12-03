@@ -1789,6 +1789,7 @@ void Client::Worker(std::string host) {
             tile_lz4x = (vc & LINK_VIDCAP_TILE_LZ4X) != 0;
             top_ok = (vc & LINK_VIDCAP_TOP) != 0;
             tile_top = (vc & LINK_VIDCAP_TILE_TOP) != 0;
+            tile_bc1 = (vc & LINK_VIDCAP_TILE_BC1) != 0;
             top_wanted = false;
             bottom_off = false;
             slider = 0;
@@ -2622,24 +2623,146 @@ void EncodeReduced(const uint16_t* src, int stride, int block, uint16_t* out) {
     }
 }
 
+// BC1 (see LINK_VIDCAP_TILE_BC1): (2a + b) / 3 per channel, exactly as the 3DS does it
+uint16_t Bc1Mix(uint16_t a, uint16_t b) {
+    const unsigned r = (2 * (a >> 11) + (b >> 11)) / 3;
+    const unsigned g = (2 * ((a >> 5) & 63) + ((b >> 5) & 63)) / 3;
+    const unsigned bl = (2 * (a & 31) + (b & 31)) / 3;
+    return static_cast<uint16_t>((r << 11) | (g << 5) | bl);
+}
+
+// the indices for a block with these two colours; returns the error (red and blue count
+// twice: 5 bits against green's 6)
+unsigned Bc1Indices(const int (&px)[16][3], uint16_t c0, uint16_t c1, uint32_t& idx) {
+    const uint16_t pal[4] = {c0, c1, Bc1Mix(c0, c1), Bc1Mix(c1, c0)};
+    int pc[4][3];
+    for (int k = 0; k < 4; k++) {
+        pc[k][0] = pal[k] >> 11;
+        pc[k][1] = (pal[k] >> 5) & 63;
+        pc[k][2] = pal[k] & 31;
+    }
+    unsigned err = 0;
+    idx = 0;
+    for (int i = 0; i < 16; i++) {
+        unsigned best = ~0u;
+        uint32_t bk = 0;
+        for (uint32_t k = 0; k < 4; k++) {
+            const int dr = (px[i][0] - pc[k][0]) * 2, dg = px[i][1] - pc[k][1],
+                      db = (px[i][2] - pc[k][2]) * 2;
+            const unsigned d = static_cast<unsigned>(dr * dr + dg * dg + db * db);
+            if (d < best) {
+                best = d;
+                bk = k;
+            }
+        }
+        err += best;
+        idx |= bk << (2 * i);
+    }
+    return err;
+}
+
+// one 4x4 block (rows `stride` apart) as BC1: 8 bytes
+void EncodeBc1Block(const uint16_t* src, int stride, uint8_t* out) {
+    int px[16][3];
+    for (int i = 0; i < 16; i++) {
+        const uint16_t c = src[(i / 4) * stride + (i % 4)];
+        px[i][0] = c >> 11;
+        px[i][1] = (c >> 5) & 63;
+        px[i][2] = c & 31;
+    }
+    // the two pixels furthest apart as the ends
+    int ia = 0, ib = 0, widest = -1;
+    for (int a = 0; a < 16; a++) {
+        for (int b = a + 1; b < 16; b++) {
+            const int dr = (px[a][0] - px[b][0]) * 2, dg = px[a][1] - px[b][1],
+                      db = (px[a][2] - px[b][2]) * 2;
+            const int d = dr * dr + dg * dg + db * db;
+            if (d > widest) {
+                widest = d;
+                ia = a;
+                ib = b;
+            }
+        }
+    }
+    const auto pack = [](double r, double g, double b) {
+        const int ri = std::clamp(static_cast<int>(r + 0.5), 0, 31);
+        const int gi = std::clamp(static_cast<int>(g + 0.5), 0, 63);
+        const int bi = std::clamp(static_cast<int>(b + 0.5), 0, 31);
+        return static_cast<uint16_t>((ri << 11) | (gi << 5) | bi);
+    };
+    uint16_t c0 = pack(px[ia][0], px[ia][1], px[ia][2]);
+    uint16_t c1 = pack(px[ib][0], px[ib][1], px[ib][2]);
+    uint32_t idx;
+    unsigned err = Bc1Indices(px, c0, c1, idx);
+    // then the ends that fit these indices best (least squares), twice, if that is closer
+    for (int pass = 0; pass < 2 && err > 0; pass++) {
+        static constexpr double kW[4] = {1.0, 0.0, 2.0 / 3.0, 1.0 / 3.0};
+        double aa = 0, ab = 0, bb = 0, x[3] = {}, y[3] = {};
+        for (int i = 0; i < 16; i++) {
+            const double w = kW[(idx >> (2 * i)) & 3];
+            aa += w * w;
+            ab += w * (1 - w);
+            bb += (1 - w) * (1 - w);
+            for (int ch = 0; ch < 3; ch++) {
+                x[ch] += w * px[i][ch];
+                y[ch] += (1 - w) * px[i][ch];
+            }
+        }
+        const double det = aa * bb - ab * ab;
+        if (det < 1e-6) {
+            break;
+        }
+        double e0[3], e1[3];
+        for (int ch = 0; ch < 3; ch++) {
+            e0[ch] = (x[ch] * bb - y[ch] * ab) / det;
+            e1[ch] = (y[ch] * aa - x[ch] * ab) / det;
+        }
+        const uint16_t n0 = pack(e0[0], e0[1], e0[2]), n1 = pack(e1[0], e1[1], e1[2]);
+        uint32_t nidx;
+        const unsigned nerr = Bc1Indices(px, n0, n1, nidx);
+        if (nerr >= err) {
+            break;
+        }
+        c0 = n0;
+        c1 = n1;
+        idx = nidx;
+        err = nerr;
+    }
+    std::memcpy(out, &c0, 2);
+    std::memcpy(out + 2, &c1, 2);
+    std::memcpy(out + 4, &idx, 4);
+}
+
+// an 8x8 tile as BC1: four blocks (top left, top right, bottom left, bottom right), 32 bytes
+void EncodeBc1(const uint16_t* src, int stride, uint8_t* out) {
+    for (int blk = 0; blk < 4; blk++) {
+        EncodeBc1Block(src + (blk >> 1) * 4 * stride + (blk & 1) * 4, stride, out + blk * 8);
+    }
+}
+
 struct EncTile {
     int t;
     unsigned type;
     size_t size;
-    uint8_t level; // 0 exact, 1 half, 2 quarter
+    uint8_t level; // 0 exact, 1 half (or BC1), 2 quarter
     uint8_t data[128];
 };
 
-void MakeLevel(EncTile& e, const uint16_t* src, int stride, uint8_t level) {
+// bc1: level 1 as BC1 instead of half the resolution (LINK_VIDCAP_TILE_BC1)
+void MakeLevel(EncTile& e, const uint16_t* src, int stride, uint8_t level, bool bc1) {
     e.level = level;
     if (level == 0) {
         e.type = EncodeTile(src, stride, e.data, e.size);
     } else {
-        uint16_t px[16];
-        EncodeReduced(src, stride, level == 1 ? 2 : 4, px);
+        if (level == 1 && bc1) {
+            EncodeBc1(src, stride, e.data);
+        } else {
+            uint16_t px[16];
+            EncodeReduced(src, stride, level == 1 ? 2 : 4, px);
+            std::memcpy(e.data, px, level == 1 ? 32 : 8);
+        }
         e.type = level == 1 ? LINK_TILE_HALF : LINK_TILE_QUARTER;
         e.size = level == 1 ? 32 : 8;
-        std::memcpy(e.data, px, e.size);
         // exact encodings that are already tiny are never worth reducing
         uint8_t tmp[128];
         size_t exact_size;
@@ -2858,6 +2981,8 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         refresh_cursor = scan_start = 0;
     }
     const bool with_top = (mode & CaptureMode::ModeTop) != 0;
+    // moving tiles that do not fit go as BC1 (close to the picture) instead of half size
+    const bool bc1 = tile_bc1 && tile_top;
     const int n_active = static_cast<int>(active_tiles.size());
     // every tile again now and then, in case one went wrong unnoticed: all in ~75 frames
     const int refresh_per_frame = std::max(16, n_active / 75);
@@ -2909,10 +3034,13 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
     double window = tile_ts ? std::min(tile_div / 60.0, 1.0 / 30.0) : kMaxFrameSeconds;
     if (with_top) {
         // with the top screen far more changes (3D games move everywhere): a picture may take
-        // longer, as set ("With the top picture": sharper 15, balanced 20, smoother 30 a
-        // second at most) - the steady rate (TilePace) follows from that
-        constexpr double kTopWindow[3] = {1.0 / 15.0, 1.0 / 20.0, 1.0 / 30.0};
-        window = std::max(window, kTopWindow[std::clamp(top_quality.load(), 0, 2)]);
+        // longer, as set ("With the top picture"). Sharper: up to 1/15 s, mostly exact tiles
+        // at ~15 a second. Balanced and smoother: 1/30 s - what moves comes as BC1 (smoother:
+        // only as long as a 30 fps picture is due, see TilePace) and gets exact once still.
+        // (The test with 1/20 s and half-size previews: ~10 pictures a second, 100 KB each.)
+        constexpr double kTopWindow[3] = {1.0 / 15.0, 1.0 / 30.0, 1.0 / 30.0};
+        const int q = std::clamp(top_quality.load(), 0, 2);
+        window = q == 2 ? std::min(window, kTopWindow[q]) : std::max(window, kTopWindow[q]);
     }
     const double packed = tile_lz4 ? std::clamp(lz4_ratio, 0.35, 1.0) : 1.0;
     size_t budget = static_cast<size_t>(bytes_per_sec * window / packed /
@@ -2945,7 +3073,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         is_must[t] = 1;
         EncTile e;
         e.t = t;
-        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0);
+        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0, bc1);
         total += 2 + e.size;
         must.push_back(e);
     }
@@ -2967,7 +3095,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
                 continue;
             }
             const size_t before = e.size;
-            MakeLevel(e, &frame[TileBase(e.t, mode)], stride, level);
+            MakeLevel(e, &frame[TileBase(e.t, mode)], stride, level, bc1);
             total = total - before + e.size;
         }
     }
@@ -2995,9 +3123,9 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         }
         EncTile e;
         e.t = t;
-        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0);
+        MakeLevel(e, &frame[TileBase(t, mode)], stride, 0, bc1);
         if (2 + e.size > room && tile_level[t] == 2) {
-            MakeLevel(e, &frame[TileBase(t, mode)], stride, 1); // at least one step sharper
+            MakeLevel(e, &frame[TileBase(t, mode)], stride, 1, bc1); // at least one step sharper
         }
         if (2 + e.size > room || (e.level >= tile_level[t] && !is_refresh[t])) {
             continue;
@@ -3096,7 +3224,8 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         const uint32_t layout =
             (with_top ? LINK_FRAME_TOP : 0u) |
             (with_top && (mode & CaptureMode::ModeStereo) ? LINK_FRAME_STEREO : 0u) |
-            (with_top && (mode & CaptureMode::ModeNoBottom) ? LINK_FRAME_NOBOTTOM : 0u);
+            (with_top && (mode & CaptureMode::ModeNoBottom) ? LINK_FRAME_NOBOTTOM : 0u) |
+            (bc1 ? LINK_FRAME_BC1 : 0u);
         if (cur.empty()) {
             cur.resize(sizeof(LinkFramePacket));
         }
