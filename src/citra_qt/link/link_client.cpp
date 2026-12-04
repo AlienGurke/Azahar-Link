@@ -1821,17 +1821,10 @@ void Client::Worker(std::string host) {
         library_unsupported = false;
         mii_sync_wanted = false;
         ReadConsoleClock();
-        if (option_miis) {
-            SyncMiis(false);
-        }
-        if (option_system_data) {
-            // system data Azahar lacks (Mii graphics, fonts...): once, quietly if all is there
-            std::string sys_message;
-            CopySystemDataFrom3DS(sys_message);
-            if (!sys_message.empty()) {
-                PushMessage(sys_message);
-            }
-        }
+        // Miis and system data only once the 3DS has the game list: reading them took up to
+        // 12 s while the 3DS still saved its activity files, and the 3DS showed nothing
+        // meanwhile (the test: "connected" and the list came very late)
+        bool connect_extras = true;
         int64_t last_hello = 0;
         int64_t last_ping = NowMs();
         // the game running here, told to the 3DS: it notes it itself (then this PC does not)
@@ -2012,6 +2005,21 @@ void Client::Worker(std::string host) {
                 }
                 if (library_dirty) {
                     SendLibrary();
+                }
+                if (connect_extras && !library_dirty) {
+                    connect_extras = false;
+                    if (option_miis) {
+                        SyncMiis(false);
+                    }
+                    if (option_system_data) {
+                        // system data Azahar lacks (Mii graphics, fonts...): once, quietly
+                        // if all is there
+                        std::string sys_message;
+                        CopySystemDataFrom3DS(sys_message);
+                        if (!sys_message.empty()) {
+                            PushMessage(sys_message);
+                        }
+                    }
                 }
                 if (mii_sync_wanted.exchange(false)) {
                     SyncMiis(true);
@@ -3064,10 +3072,14 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         budget_bytes = std::max(kMinRate, std::min(budget_bytes, actual) * 0.5);
         queue_cut_ms = NowMs();
         TileSlower();
-    } else if (acks_behind > 150 && NowMs() - queue_cut_ms > 200) {
+    } else if (acks_behind > std::max(150.0, 2.5 * tile_frame_packets) &&
+               NowMs() - queue_cut_ms > 200) {
         // More than ~150 packets out but not confirmed (~150 ms of picture at 30 fps): a real
         // queue. (Receipt times were too noisy - the PC looks at them only once a frame - and
         // their spikes alone kept halving the frame rate without any queue.)
+        // With the top screen a picture alone has ~100 packets (with the parity): then only
+        // beyond two and a half pictures (the test: a cut every 10 s without any loss, each
+        // time down to 10-15 a second)
         budget_bytes = std::max(kMinRate, std::min(budget_bytes, actual) * 0.75);
         queue_cut_ms = NowMs();
         stats_queue_cuts++;
@@ -3457,6 +3469,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
     stats_send_ms += took_ms;
     if (!must.empty()) {
         tile_frame_bytes = 0.8 * tile_frame_bytes + 0.2 * static_cast<double>(sent_bytes);
+        tile_frame_packets = 0.8 * tile_frame_packets + 0.2 * static_cast<double>(k + groups);
     }
     // what really goes out per second (for cutting when a queue builds up)
     const int64_t tnow = NowMs();
