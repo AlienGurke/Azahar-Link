@@ -235,6 +235,7 @@ private:
     void TileSlower();
     bool TileDivFits(int d) const;
     bool TilesPending() const;
+    bool NoteQueueSuspect(bool behind);
     size_t TilesNotExact() const;
     double tile_content_gap = 2;      // tiles: frames between the game's pictures, lately
     void TilePace();
@@ -243,6 +244,7 @@ private:
     uint64_t tile_last_emu = 0, tile_sent_emu = 0, tile_send_emu = 0;
     double tile_frame_bytes = 0;      // tiles: bytes per picture lately
     double tile_frame_packets = 0;    // ... packets (with the parity)
+    int queue_suspect = 0;            // pictures in a row with many packets unconfirmed
     int64_t tile_room_since = 0;
     void NoteAckDelay(int64_t delay, int64_t now);
     int64_t QueueDelay() const;

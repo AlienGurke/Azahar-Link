@@ -2405,6 +2405,12 @@ size_t Client::TilesNotExact() const {
     return n;
 }
 
+// counts pictures in a row with many packets unconfirmed; true from the second
+bool Client::NoteQueueSuspect(bool behind) {
+    queue_suspect = behind ? queue_suspect + 1 : 0;
+    return queue_suspect >= 2;
+}
+
 void Client::TilePace() {
     const int64_t now = NowMs();
     if (!TileDivFits(tile_div)) { // (the 20 fps option was switched off)
@@ -3072,8 +3078,11 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         budget_bytes = std::max(kMinRate, std::min(budget_bytes, actual) * 0.5);
         queue_cut_ms = NowMs();
         TileSlower();
-    } else if (acks_behind > std::max(150.0, 2.5 * tile_frame_packets) &&
+    } else if (NoteQueueSuspect(acks_behind > std::max(150.0, 2.5 * tile_frame_packets)) &&
                NowMs() - queue_cut_ms > 200) {
+        // (two pictures in a row: one alone was a WiFi pause of 100-250 ms - every 5-10 s in
+        // the test, without any loss, and each cut took the rate down to 15-20 a second)
+        queue_suspect = 0;
         // More than ~150 packets out but not confirmed (~150 ms of picture at 30 fps): a real
         // queue. (Receipt times were too noisy - the PC looks at them only once a frame - and
         // their spikes alone kept halving the frame rate without any queue.)
@@ -3103,7 +3112,9 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         // What moves comes as BC1 then (smoother: more of it, less data) and gets exact once
         // it stands still.
         constexpr double kTopFps[3] = {15.0, 30.0, 30.0};
-        constexpr double kTopShare[3] = {0.75, 0.7, 0.55};
+        // (the test with 70 %: pictures of ~80 KB, 20 a second - 30 needed more than the
+        // 3DS WiFi keeps up steadily; now ~55 KB, the top screen alone fits as BC1)
+        constexpr double kTopShare[3] = {0.75, 0.55, 0.45};
         const int q = std::clamp(top_quality.load(), 0, 2);
         window = kTopShare[q] / kTopFps[q];
     }
