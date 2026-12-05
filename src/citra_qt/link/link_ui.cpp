@@ -1399,6 +1399,10 @@ void LinkUi::Poll() {
     QString text;
     if (state == State::Connecting) {
         text = Q("status_connecting");
+        const std::string hint = client.ConnectHint();
+        if (!hint.empty()) {
+            text += QStringLiteral(" ") + QString::fromStdString(hint);
+        }
     } else {
         const Client::ConsoleState console = client.GetConsoleState();
         text = console.lid_closed ? Q("status_closed") : Q("status_on");

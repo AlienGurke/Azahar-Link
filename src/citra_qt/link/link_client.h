@@ -220,6 +220,8 @@ private:
                        std::vector<uint8_t>* out);
     int PollEvents();
     void PushMessage(const std::string& msg, Note kind = Note::Always);
+    /// why the 3DS may not answer while connecting (empty: nothing known)
+    std::string ConnectHint();
     std::atomic<bool> resume_wanted{false};
     std::atomic<uint32_t> options{0};          // LINK_OPT_* (sent on every connect)
     std::atomic<int64_t> time_jump{0};         // seconds (LinkOptionsExt)
@@ -371,6 +373,7 @@ private:
 
     std::mutex msg_mutex;
     std::deque<std::string> messages;
+    std::string connect_hint; // (msg_mutex) see ConnectHint
 
     std::mutex console_mutex;
     ConsoleState console;

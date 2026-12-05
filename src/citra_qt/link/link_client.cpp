@@ -570,10 +570,14 @@ std::string Text(const char* key) {
                   "Verbindung zum 3DS verloren - verbinde neu..."}},
         {"badaddr", {"Invalid address: %1", "Ungültige Adresse: %1"}},
         {"no_answer",
-         {"No answer from the 3DS at %1. Is 3DS Link running there, and is the address right "
-          "(it is shown at the top of the 3DS)? Trying on.",
-          "Keine Antwort vom 3DS unter %1. Läuft dort 3DS Link, und stimmt die Adresse (sie "
-          "steht oben auf dem 3DS)? Es wird weiter versucht."}},
+         {"No answer from the 3DS at %1. Is 3DS Link running there, is the address right (it "
+          "is shown at the top of the 3DS), and is no VPN on? Trying on.",
+          "Keine Antwort vom 3DS unter %1. Läuft dort 3DS Link, stimmt die Adresse (sie steht "
+          "oben auf dem 3DS), und ist kein VPN an? Es wird weiter versucht."}},
+        {"status_no_answer", {"no answer - 3DS Link running there? Address right? VPN off?",
+                              "keine Antwort – 3DS Link an? Adresse richtig? VPN aus?"}},
+        {"status_no_answer_net", {"no answer - this PC is in another network (VPN?)",
+                                  "keine Antwort – dieser PC ist in einem anderen Netz (VPN?)"}},
         {"no_answer_net",
          {"No answer from the 3DS at %1. This PC is in another network (its address: %2) - is "
           "a VPN on, or is the 3DS in another WiFi? Trying on.",
@@ -896,6 +900,11 @@ void Client::PushMessage(const std::string& msg, Note kind) {
     while (messages.size() > 8) {
         messages.pop_front();
     }
+}
+
+std::string Client::ConnectHint() {
+    std::scoped_lock lock{msg_mutex};
+    return connect_hint;
 }
 
 bool Client::PopMessage(std::string& msg) {
@@ -1668,6 +1677,10 @@ void Client::Worker(std::string host) {
         return;
     }
 
+    {
+        std::scoped_lock lock{msg_mutex};
+        connect_hint.clear();
+    }
     bool ever_connected = false;
     int failed_tries = 0; // no answer in a row (after ~10 s: say why that may be, once)
     while (!stop_requested) {
@@ -1698,9 +1711,14 @@ void Client::Worker(std::string host) {
                                                      local & 255);
                 Log(fmt::format("no answer from {} - this PC sends from {}", host,
                                 local ? mine : std::string("nowhere (no way there)")));
-                PushMessage(same_net ? Format(Text("no_answer"), host)
-                                     : Format(Text("no_answer_net"), host,
-                                              local ? mine : std::string("-")));
+                const std::string hint = same_net ? Format(Text("no_answer"), host)
+                                                  : Format(Text("no_answer_net"), host,
+                                                           local ? mine : std::string("-"));
+                PushMessage(hint);
+                // (and next to "connecting..." until it answers: the note alone went by
+                // unseen in the status bar)
+                std::scoped_lock lock{msg_mutex};
+                connect_hint = same_net ? Text("status_no_answer") : Text("status_no_answer_net");
             }
             // try again soon: after the 3DS woke up, every second counts
             for (int i = 0; i < 5 && !stop_requested; i++) {
@@ -1799,6 +1817,10 @@ void Client::Worker(std::string host) {
         }
 
         state = State::Connected;
+        {
+            std::scoped_lock lock{msg_mutex};
+            connect_hint.clear();
+        }
         ActivitySync::Reset();
         UpdateCapture();
         Log("connected to " + host);
