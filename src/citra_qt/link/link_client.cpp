@@ -2506,6 +2506,7 @@ void Client::ProcessAcks() {
                 half_lost++;
             }
             stat_lost++;
+            last_loss_ms = NowMs();
             stats_lost++;
             watch_lost++;
         } else {
@@ -3089,10 +3090,17 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         // With the top screen a picture alone has ~100 packets (with the parity): then only
         // beyond two and a half pictures (the test: a cut every 10 s without any loss, each
         // time down to 10-15 a second)
-        budget_bytes = std::max(kMinRate, std::min(budget_bytes, actual) * 0.75);
         queue_cut_ms = NowMs();
         stats_queue_cuts++;
-        TileSlower();
+        if (NowMs() - last_loss_ms > 2000) {
+            // nothing lost for 2 s: the WiFi only paused (all arrives, just late) - a little
+            // less, but the frame rate stays (the test: still a dip to 20 a second every
+            // ~10 s with only the top screen, all without loss)
+            budget_bytes = std::max(kMinRate, budget_bytes * 0.9);
+        } else {
+            budget_bytes = std::max(kMinRate, std::min(budget_bytes, actual) * 0.75);
+            TileSlower();
+        }
     }
     const double bytes_per_sec = budget_bytes;
     // sending is paced at the data rate (no bursts for the 3DS WiFi; faster pacing went

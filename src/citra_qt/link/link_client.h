@@ -245,6 +245,7 @@ private:
     double tile_frame_bytes = 0;      // tiles: bytes per picture lately
     double tile_frame_packets = 0;    // ... packets (with the parity)
     int queue_suspect = 0;            // pictures in a row with many packets unconfirmed
+    int64_t last_loss_ms = 0;         // a picture packet was last counted as lost
     int64_t tile_room_since = 0;
     void NoteAckDelay(int64_t delay, int64_t now);
     int64_t QueueDelay() const;
