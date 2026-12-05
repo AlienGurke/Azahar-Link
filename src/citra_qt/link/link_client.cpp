@@ -667,7 +667,12 @@ std::string Text(const char* key) {
         {"wifi_prio", {"WiFi priority of the picture (from the next connect)",
                        "WLAN-Priorität des Bildes (ab der nächsten Verbindung)"}},
         {"wifi_prio_0", {"Picture preferred (default)", "Bild bevorzugt (Standard)"}},
-        {"top_quality", {"With the top picture", "Mit Bild oben"}},
+        {"top_quality", {"Quality", "Qualität"}},
+        {"video_method", {"Method", "Verfahren"}},
+        {"video_method_h264", {"Video (H.264) - New 3DS only, smoother (default)",
+                               "Video (H.264) – nur New 3DS, flüssiger (Standard)"}},
+        {"video_method_tiles", {"Tiles - any 3DS, without loss",
+                                "Kacheln – jeder 3DS, verlustfrei"}},
         {"top_quality_0", {"Sharper", "Schärfer"}},
         {"top_quality_1", {"Balanced (default)", "Ausgewogen (Standard)"}},
         {"top_quality_2", {"Smoother (less data)", "Flüssiger (weniger Daten)"}},
@@ -3156,7 +3161,11 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
     // (at most a 30 fps period's worth even at a lower rate: a bigger picture takes the
     // WiFi longer than a frame, and then everything waits - the time left over sharpens)
     double window = tile_ts ? std::min(tile_div / 60.0, 1.0 / 30.0) : kMaxFrameSeconds;
-    if (with_top) {
+    if (!with_top && top_quality.load() == 2) {
+        // only the bottom screen, "Smoother": what moves comes as BC1 for ~30 a second (else
+        // exact, ~15 a second in a race - the best picture, as wanted)
+        window = std::min(window, 0.45 / 30.0);
+    } else if (with_top) {
         // with the top screen far more changes (3D games move everywhere). A picture gets what
         // the WiFi carries at the rate aimed for ("With the top picture": sharper 15 a second,
         // balanced and smoother 30), with room to spare - else the steady rate (TilePace)
@@ -3956,7 +3965,9 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     // with the top screen: sharper / balanced / smoother (rate, how coarse, effort)
     static constexpr int kTopRate[3] = {8'000'000, 6'000'000, 4'000'000};
     static constexpr int kTopQp[3] = {30, 34, 40};
-    const int profile = tall ? std::clamp(top_quality.load(), 0, 2) : -1;
+    // (only the bottom screen: as ever, unless "Smoother": coarser, less data)
+    const int quality = std::clamp(top_quality.load(), 0, 2);
+    const int profile = tall ? quality : quality == 2 ? 2 : -1;
     if (h264.IsOpen() && (mode != h264_mode || profile != h264_profile)) {
         // the top screen came or went (3D, the bottom screen), or its setting changed: a new
         // encoder (key frame)
@@ -3972,7 +3983,9 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         if (!h264.IsOpen() &&
             !(tall ? h264.Open(LINK_H264_WIDTH, CodedHeight(mode), 60, h264_bitrate, kTopQp[profile],
                                profile == 0)
-                   : h264.Open(LINK_H264_WIDTH, LINK_H264_HEIGHT, 60, h264_bitrate))) {
+                   : h264.Open(LINK_H264_WIDTH, LINK_H264_HEIGHT, 60,
+                               profile == 2 ? std::min(h264_bitrate, 4'000'000) : h264_bitrate,
+                               profile == 2 ? 32 : 26))) {
             Log("video: the H.264 encoder did not start - tiles instead");
             h264_failed = true;
             h264_capable = false;
@@ -4014,6 +4027,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         static constexpr int kTopMax[3] = {8'000'000, 6'000'000, 4'000'000};
         rate = std::clamp(rate, 2'000'000,
                           (h264_mode & CaptureMode::ModeTop) ? kTopMax[std::clamp(h264_profile, 0, 2)]
+                          : h264_profile == 2                ? 4'000'000
                                                              : 8'000'000);
         if (rate != h264_bitrate) {
             h264_bitrate = rate;

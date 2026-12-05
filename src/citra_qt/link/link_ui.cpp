@@ -276,30 +276,28 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
               [](bool on) { Service::HID::LinkController::SetPcInputAllowed(on); });
 
     // the picture on the 3DS
-    add_check(video_menu, "opt_h264", "h264", [](bool on) { Get().option_h264 = on; });
-    add_check(video_menu, "opt_tile20", "tile20", [](bool on) { Get().option_tile20 = on; },
-              false);
-    video_menu->addSeparator();
     {
-        // WiFi priority of the bottom picture (the 3DS's buttons are always the top class)
-        QMenu* prio = add_menu(video_menu, "wifi_prio");
-        auto* group = new QActionGroup(prio);
-        const int cur = std::clamp(settings->value(QStringLiteral("wifi_prio"), 0).toInt(), 0, 2);
-        static const char* const keys[3] = {"wifi_prio_0", "wifi_prio_1", "wifi_prio_2"};
-        for (const int i : {0, 2, 1}) { // from the highest to the lowest
-            QAction* a = add_action(prio, keys[i]);
+        // how the picture goes: video (H.264, the New 3DS's decoder) or tiles (any 3DS)
+        QMenu* method = add_menu(video_menu, "video_method");
+        auto* group = new QActionGroup(method);
+        const bool h264 = settings->value(QStringLiteral("h264"), true).toBool();
+        for (const bool v : {true, false}) {
+            QAction* a = add_action(method, v ? "video_method_h264" : "video_method_tiles");
             a->setCheckable(true);
-            a->setChecked(i == cur);
+            a->setChecked(v == h264);
             group->addAction(a);
-            connect(a, &QAction::triggered, this, [this, i] {
-                settings->setValue(QStringLiteral("wifi_prio"), i);
-                Get().wifi_prio = i;
+            connect(a, &QAction::triggered, this, [this, v] {
+                settings->setValue(QStringLiteral("h264"), v);
+                Get().option_h264 = v;
             });
         }
-        Get().wifi_prio = cur;
+        Get().option_h264 = h264;
+        // (the former "Tiles: 20 a second for 30 fps games too" is gone: the rate adapts)
+        Get().option_tile20 = false;
     }
     {
-        // with the top screen on the 3DS too: sharper / balanced / smoother
+        // sharper / balanced / smoother - for both methods. Only the bottom screen: exact
+        // (tiles) or as ever (video), unless smoother
         QMenu* tq = add_menu(video_menu, "top_quality");
         auto* group = new QActionGroup(tq);
         const int cur = std::clamp(settings->value(QStringLiteral("top_quality"), 1).toInt(), 0, 2);
@@ -315,6 +313,25 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
             });
         }
         Get().top_quality = cur;
+    }
+    video_menu->addSeparator();
+    {
+        // WiFi priority of the picture (the 3DS's buttons are always the top class)
+        QMenu* prio = add_menu(video_menu, "wifi_prio");
+        auto* group = new QActionGroup(prio);
+        const int cur = std::clamp(settings->value(QStringLiteral("wifi_prio"), 0).toInt(), 0, 2);
+        static const char* const keys[3] = {"wifi_prio_0", "wifi_prio_1", "wifi_prio_2"};
+        for (const int i : {0, 2, 1}) { // from the highest to the lowest
+            QAction* a = add_action(prio, keys[i]);
+            a->setCheckable(true);
+            a->setChecked(i == cur);
+            group->addAction(a);
+            connect(a, &QAction::triggered, this, [this, i] {
+                settings->setValue(QStringLiteral("wifi_prio"), i);
+                Get().wifi_prio = i;
+            });
+        }
+        Get().wifi_prio = cur;
     }
 
     // the picture on the PC: black while closed, the 3DS battery and WiFi
