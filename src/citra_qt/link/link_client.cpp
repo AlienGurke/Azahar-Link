@@ -569,6 +569,16 @@ std::string Text(const char* key) {
         {"lost", {"Connection to the 3DS lost - reconnecting...",
                   "Verbindung zum 3DS verloren - verbinde neu..."}},
         {"badaddr", {"Invalid address: %1", "Ungültige Adresse: %1"}},
+        {"no_answer",
+         {"No answer from the 3DS at %1. Is 3DS Link running there, and is the address right "
+          "(it is shown at the top of the 3DS)? Trying on.",
+          "Keine Antwort vom 3DS unter %1. Läuft dort 3DS Link, und stimmt die Adresse (sie "
+          "steht oben auf dem 3DS)? Es wird weiter versucht."}},
+        {"no_answer_net",
+         {"No answer from the 3DS at %1. This PC is in another network (its address: %2) - is "
+          "a VPN on, or is the 3DS in another WiFi? Trying on.",
+          "Keine Antwort vom 3DS unter %1. Dieser PC ist in einem anderen Netz (seine Adresse: "
+          "%2) – ist ein VPN an oder der 3DS in einem anderen WLAN? Es wird weiter versucht."}},
         {"version", {"The 3DS Link app on the 3DS does not match this Azahar version. Please "
                      "install the matching app.",
                      "Die 3DS-Link-App auf dem 3DS passt nicht zu dieser Azahar-Version. Bitte "
@@ -1628,6 +1638,23 @@ void Client::SyncMiis(bool report_unchanged) {
     PushMessage(Text("mii_done"));
 }
 
+// the address this PC would send from to reach `to` (false: no way there at all)
+static bool LocalAddressFor(const sockaddr_in& to, uint32_t& local) {
+    const sock_t s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == static_cast<sock_t>(-1)) {
+        return false;
+    }
+    sockaddr_in t = to;
+    t.sin_port = htons(9);
+    bool ok = connect(s, reinterpret_cast<sockaddr*>(&t), sizeof(t)) == 0;
+    sockaddr_in me = {};
+    socklen_t len = sizeof(me);
+    ok = ok && getsockname(s, reinterpret_cast<sockaddr*>(&me), &len) == 0;
+    closesock(s);
+    local = ntohl(me.sin_addr.s_addr);
+    return ok && local != 0;
+}
+
 void Client::Worker(std::string host) {
     sockaddr_in tcp_addr = {};
     if (!Resolve(host, LINK_TCP_PORT, tcp_addr)) {
@@ -1637,6 +1664,7 @@ void Client::Worker(std::string host) {
     }
 
     bool ever_connected = false;
+    int failed_tries = 0; // no answer in a row (after ~10 s: say why that may be, once)
     while (!stop_requested) {
         state = State::Connecting;
 
@@ -1653,6 +1681,22 @@ void Client::Worker(std::string host) {
         }
         if (!ok) {
             closesock(ts);
+            if (++failed_tries == 6 && !ever_connected) {
+                // no answer: a VPN on the PC (the test: the 3DS was not found at all) or the
+                // 3DS in another WiFi - then this PC would go another way than its own network
+                uint32_t local = 0;
+                const uint32_t target = ntohl(tcp_addr.sin_addr.s_addr);
+                const bool same_net =
+                    LocalAddressFor(tcp_addr, local) && (local >> 8) == (target >> 8);
+                const std::string mine = fmt::format("{}.{}.{}.{}", local >> 24,
+                                                     (local >> 16) & 255, (local >> 8) & 255,
+                                                     local & 255);
+                Log(fmt::format("no answer from {} - this PC sends from {}", host,
+                                local ? mine : std::string("nowhere (no way there)")));
+                PushMessage(same_net ? Format(Text("no_answer"), host)
+                                     : Format(Text("no_answer_net"), host,
+                                              local ? mine : std::string("-")));
+            }
             // try again soon: after the 3DS woke up, every second counts
             for (int i = 0; i < 5 && !stop_requested; i++) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
