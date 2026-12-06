@@ -2378,6 +2378,35 @@ void Client::VideoWorker() {
     StopH264Sender();
 }
 
+// The time stamp of a picture (the 3DS shows them as evenly as they were made): the emulated
+// time - but while the game runs clearly faster than the clock (turbo) the clock, going on
+// from the last stamp. By the emulated time the 3DS held the pictures back to that pace and
+// dropped most (turbo looked like ~30 pictures a second).
+uint32_t Client::PictureMs(uint64_t emu_frame) {
+    const int64_t now = NowMs();
+    const double emu_ms = static_cast<double>(emu_frame) * (4481136.0 / 268111856.0) * 1000.0;
+    if (picture_last_real != 0 && now > picture_last_real && emu_ms >= picture_last_emu_ms) {
+        const double speed = (emu_ms - picture_last_emu_ms) / static_cast<double>(now - picture_last_real);
+        picture_speed = 0.85 * picture_speed + 0.15 * std::min(speed, 20.0);
+    }
+    if (picture_last_real == 0 || now > picture_last_real) {
+        picture_last_real = now;
+        picture_last_emu_ms = emu_ms;
+    }
+    const bool fast = picture_fast ? picture_speed > 1.12 : picture_speed > 1.3;
+    if (fast != picture_fast) {
+        picture_fast = fast;
+        picture_real_base = now;
+        picture_stamp_base = picture_last_stamp;
+        Log(fast ? "video: fast forward - pictures by the clock" : "video: normal speed again");
+    }
+    const uint32_t stamp =
+        picture_fast ? (picture_stamp_base + static_cast<uint32_t>(now - picture_real_base)) & 0x7FFFFFFFu
+                     : static_cast<uint32_t>(emu_ms) & 0x7FFFFFFFu;
+    picture_last_stamp = stamp;
+    return stamp;
+}
+
 void Client::StopH264Sender() {
     if (!h264_send_thread.joinable()) {
         return;
@@ -3440,9 +3469,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
     };
     if (tile_ts) {
         // when the picture was made: the 3DS shows them as evenly paced as they were made
-        uint32_t made_ms = static_cast<uint32_t>(static_cast<double>(tile_send_emu) *
-                                                 (4481136.0 / 268111856.0) * 1000.0) &
-                           0x7FFFFFFFu;
+        uint32_t made_ms = PictureMs(tile_send_emu);
         if (made_ms == 0) {
             made_ms = 1;
         }
@@ -4164,6 +4191,11 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         h264_emu_frame < h264_sent_emu + 2) {
         return;
     }
+    // fast forward (turbo): the 3DS shows 60 a second at most - the ones in between are skipped
+    if (!force && picture_fast && now_ms - h264_sent_real_ms < 15) {
+        return;
+    }
+    h264_sent_real_ms = now_ms;
     h264_sent_emu = h264_emu_frame;
     if (frame != h264_last) {
         h264_changed_ms = now_ms;
@@ -4222,7 +4254,8 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
                               ? std::min<size_t>(max_groups, std::max<size_t>(2, parts))
                               : std::min<size_t>(max_groups, std::max<size_t>(2, (parts + 1) / 2));
     // when the picture was made: the 3DS shows them as evenly paced as they were made
-    uint32_t made_ms = static_cast<uint32_t>(frame_ms) & 0x7FFFFFFFu;
+    (void)frame_ms;
+    uint32_t made_ms = PictureMs(h264_emu_frame);
     if (made_ms == 0) {
         made_ms = 1;
     }
