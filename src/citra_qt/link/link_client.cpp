@@ -3234,7 +3234,10 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         constexpr double kTopFps[3] = {15.0, 30.0, 30.0};
         // (the test with 70 %: pictures of ~80 KB, 20 a second - 30 needed more than the
         // 3DS WiFi keeps up steadily; now ~55 KB, the top screen alone fits as BC1)
-        constexpr double kTopShare[3] = {0.75, 0.55, 0.45};
+        // (0.75/0.55/0.45 before: at 1.5-2 MB/s the 3DS's WiFi built up queues -
+        // receipts after 30-60 ms instead of ~6, pauses of 0.3-0.6 s, then everything
+        // coarse at once; a bit less data per picture keeps it out of that)
+        constexpr double kTopShare[3] = {0.60, 0.45, 0.35};
         const int q = std::clamp(top_quality.load(), 0, 2);
         window = kTopShare[q] / kTopFps[q];
     }
