@@ -606,6 +606,7 @@ Result AppletManager::CreateHLEApplet(AppletId id, AppletId parent, bool preload
 }
 
 Result AppletManager::PrepareToStartLibraryApplet(AppletId applet_id) {
+    LOG_WARNING(Service_APT, "Azahar-Link: PrepareToStartLibraryApplet {:03X}", applet_id);
     // The real APT service returns an error if there's a pending APT parameter when this function
     // is called.
     if (next_parameter) {
@@ -853,6 +854,21 @@ Result AppletManager::PrepareToStartSystemApplet(AppletId applet_id) {
 
 Result AppletManager::StartSystemApplet(AppletId applet_id, std::shared_ptr<Kernel::Object> object,
                                         const std::vector<u8>& buffer) {
+    LOG_WARNING(Service_APT, "Azahar-Link: StartSystemApplet {:03X}", applet_id);
+    // Azahar-Link: the game's electronic manual cannot be shown here; the game waited for it
+    // to close and hung (Rumble World, "manual" in its menu). Tell the game it closed at once.
+    if (applet_id == AppletId::InstructionManual) {
+        LOG_WARNING(Service_APT, "Azahar-Link: the instruction manual is not available - closed at once");
+        CancelAndSendParameter({
+            .sender_id = applet_id,
+            .destination_id = AppletId::Application,
+            .signal = SignalType::WakeupByExit,
+            .object = std::move(object),
+            .buffer = buffer,
+        });
+        return ResultSuccess;
+    }
+
     auto source_applet_id = AppletId::Application;
     if (last_system_launcher_slot != AppletSlot::Error) {
         const auto launcher_slot_data = GetAppletSlot(last_system_launcher_slot);
