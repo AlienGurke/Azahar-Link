@@ -2379,21 +2379,16 @@ void Client::VideoWorker() {
 }
 
 // The time stamp of a picture (the 3DS shows them as evenly as they were made): the emulated
-// time - but while the game runs clearly faster than the clock (turbo) the clock, going on
-// from the last stamp. By the emulated time the 3DS held the pictures back to that pace and
-// dropped most (turbo looked like ~30 pictures a second).
+// time - but while Azahar runs faster than normal (turbo, or a speed over 100 %) the clock,
+// going on from the last stamp. By the emulated time the 3DS held the pictures back to that
+// pace and dropped most (turbo looked like ~30 pictures a second). Decided by Azahar's speed
+// setting only: guessing it from the pictures' timing (the first try) took normal play for
+// fast forward again and again - the 3DS then started anew each time, a steady stutter.
 uint32_t Client::PictureMs(uint64_t emu_frame) {
     const int64_t now = NowMs();
     const double emu_ms = static_cast<double>(emu_frame) * (4481136.0 / 268111856.0) * 1000.0;
-    if (picture_last_real != 0 && now > picture_last_real && emu_ms >= picture_last_emu_ms) {
-        const double speed = (emu_ms - picture_last_emu_ms) / static_cast<double>(now - picture_last_real);
-        picture_speed = 0.85 * picture_speed + 0.15 * std::min(speed, 20.0);
-    }
-    if (picture_last_real == 0 || now > picture_last_real) {
-        picture_last_real = now;
-        picture_last_emu_ms = emu_ms;
-    }
-    const bool fast = picture_fast ? picture_speed > 1.12 : picture_speed > 1.3;
+    const double limit = Settings::GetFrameLimit();
+    const bool fast = limit > 105.0;
     if (fast != picture_fast) {
         picture_fast = fast;
         picture_real_base = now;
@@ -4192,7 +4187,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         return;
     }
     // fast forward (turbo): the 3DS shows 60 a second at most - the ones in between are skipped
-    if (!force && picture_fast && now_ms - h264_sent_real_ms < 15) {
+    if (!force && picture_fast && now_ms - h264_sent_real_ms < 12) {
         return;
     }
     h264_sent_real_ms = now_ms;
