@@ -428,14 +428,6 @@ private:
     // ZL + ZR on the 3DS: Azahar's turbo while held (LINK_INPUT_FASTFWD); what it changed, so it
     // is undone exactly (the turbo hotkey of Azahar itself stays as it was)
     void SetLinkTurbo(bool on, bool mute);
-    // turbo: the pictures' time stamps go by the clock instead (see PictureMs), and H.264
-    // sends at most 60 a second
-    uint32_t PictureMs(uint64_t emu_frame);
-    bool picture_fast = false;
-    double picture_speed = 1.0;
-    int64_t picture_last_real = 0, picture_real_base = 0, h264_sent_real_ms = 0;
-    double picture_last_emu_ms = 0;
-    uint32_t picture_stamp_base = 0, picture_last_stamp = 0;
     std::mutex turbo_mutex;
     bool link_turbo = false, turbo_was_on = false, turbo_muted = false;
     std::atomic<int> slider{0};           // the 3D slider of the 3DS, 0-255
