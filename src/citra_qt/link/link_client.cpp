@@ -2569,8 +2569,13 @@ void Client::ProcessAcks() {
             for (const uint16_t t : p.tiles) {
                 tile_level[t] = 255;
             }
-            if (p.h264 && !p.parity) {
-                h264_force_key = true; // the 3DS could not repair it: it waits for a key frame
+            // the 3DS could not repair it: it waits for a key frame - unless one went out
+            // after it already (the test: switching 3D on, the 3DS missed packets while its
+            // decoder started anew, and every one of them asked for a key frame again: 119
+            // in 10 s, 36 % lost). And for a while more repair packets go with every frame.
+            if (p.h264 && !p.parity && static_cast<int32_t>(p.seq - h264_key_seq) >= 0) {
+                h264_force_key = true;
+                h264_boost_until = NowMs() + 20'000;
             }
             if (p.h264) {
                 h264_loss_since_key = true;
@@ -4177,7 +4182,8 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     // Key frames (big, and the 3DS stands still until one arrives whole) get up to 15
     // While a save goes over the WiFi as well (the log showed most losses then), as many
     // as there are data packets (up to 15)
-    const bool busy = NowMs() - busy_ms < 1000;
+    // (and for 20 s after a frame the 3DS could not repair: as many as data packets too)
+    const bool busy = NowMs() - busy_ms < 1000 || NowMs() < h264_boost_until;
     const size_t max_groups = key || busy ? LINK_H264_MAX_PARITY : 12;
     const size_t groups = !h264_rs ? 0
                           : parts <= 2 || busy
@@ -4265,6 +4271,9 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
             sp.parity = i >= parts;
             sp.frame_end = video_seq - 1;
             in_flight.push_back(std::move(sp));
+        }
+        if (key) {
+            h264_key_seq = video_seq - static_cast<uint32_t>(job.size()); // its first packet
         }
         h264_send_job = std::move(job);
         h264_send_has_job = true;

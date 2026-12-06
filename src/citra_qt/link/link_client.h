@@ -307,6 +307,8 @@ private:
     bool top_ok = false;              // the 3DS can show the top screen (H.264, LINK_VIDCAP_TOP)
     bool tile_top = false;            // ... as tiles too (LINK_VIDCAP_TILE_TOP)
     bool tile_bc1 = false;            // tiles: half-size previews as BC1 (LINK_VIDCAP_TILE_BC1)
+    uint32_t h264_key_seq = 0;        // the first packet of the last key frame
+    int64_t h264_boost_until = 0;     // more repair packets until then
     uint32_t h264_mode = 0;           // the encoder is open for this picture (LinkCapture::Mode*)
     // H.264: the packets of a frame go out (paced) from their own thread while the next
     // frame is converted and encoded. One frame may wait while one goes out.
