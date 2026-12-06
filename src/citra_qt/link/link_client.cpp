@@ -789,7 +789,36 @@ void Client::Disconnect() {
     UpdateCapture();
 }
 
+// Azahar's turbo (its speed setting "Turbo") while ZL + ZR are held on the 3DS; with the 3DS
+// setting "Sound while fast forwarding: off" muted meanwhile
+void Client::SetLinkTurbo(bool on, bool mute) {
+    std::scoped_lock lock{turbo_mutex};
+    if (on == link_turbo) {
+        return;
+    }
+    link_turbo = on;
+    if (on) {
+        turbo_was_on = Settings::is_temporary_frame_limit;
+        Settings::temporary_frame_limit = Settings::values.turbo_limit.GetValue();
+        Settings::is_temporary_frame_limit = true;
+        turbo_muted = mute && !Settings::values.audio_muted;
+        if (turbo_muted) {
+            Settings::values.audio_muted = true;
+        }
+    } else {
+        if (!turbo_was_on) {
+            Settings::is_temporary_frame_limit = false;
+        }
+        if (turbo_muted) {
+            Settings::values.audio_muted = false;
+            turbo_muted = false;
+        }
+    }
+    Log(on ? "3DS: ZL + ZR - turbo" : "3DS: turbo off");
+}
+
 void Client::CloseSockets() {
+    SetLinkTurbo(false, false); // (the connection ends while ZL + ZR are held)
     std::scoped_lock lock{req_mutex, udp_mutex};
     if (tcp_sock != -1) {
         closesock(static_cast<sock_t>(tcp_sock));
@@ -1929,6 +1958,9 @@ void Client::Worker(std::string host) {
                     // echo - only the state of the console
                     top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
                     bottom_off = (pkt.flags & LINK_INPUT_NOBOTTOM) != 0;
+                    SetLinkTurbo((pkt.flags & LINK_INPUT_FASTFWD) != 0 &&
+                                     (pkt.flags & LINK_INPUT_IDLE) == 0,
+                                 (pkt.flags & LINK_INPUT_FFMUTE) != 0);
                     slider = (pkt.status & LINK_STATUS_SLIDER) ? static_cast<int>(pkt.status >> 24)
                                                                : 0;
                     const bool now_idle = (pkt.flags & LINK_INPUT_IDLE) != 0;

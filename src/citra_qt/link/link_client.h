@@ -425,6 +425,11 @@ private:
     std::atomic<bool> idle{false};        // melonDS is the active emulator on the 3DS
     std::atomic<bool> top_wanted{false};  // the 3DS shows the top screen now (LINK_INPUT_TOP)
     std::atomic<bool> bottom_off{false};  // ... and not the bottom one (LINK_INPUT_NOBOTTOM)
+    // ZL + ZR on the 3DS: Azahar's turbo while held (LINK_INPUT_FASTFWD); what it changed, so it
+    // is undone exactly (the turbo hotkey of Azahar itself stays as it was)
+    void SetLinkTurbo(bool on, bool mute);
+    std::mutex turbo_mutex;
+    bool link_turbo = false, turbo_was_on = false, turbo_muted = false;
     std::atomic<int> slider{0};           // the 3D slider of the 3DS, 0-255
     bool stereo_on = false;               // ... is up (with hysteresis, see VideoWorker)
     int64_t stereo_since_ms = 0;
