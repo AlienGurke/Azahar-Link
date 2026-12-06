@@ -469,6 +469,10 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
                                       only the top screen (LINK_FRAME_NOBOTTOM), else nothing */
 #define LINK_INPUT_NEEDKEY  8u     /* H.264: the 3DS lost a frame it could not rebuild and
                                       waits for a key frame (set until one is decoded) */
+/* bits 7-8: how the 3DS shows the top DS screen (melonDS, with LINK_INPUT_TOP): 0 1:1,
+   1 enlarged (320x240), 2 full screen (400x240, stretched) */
+#define LINK_INPUT_TOPSIZE_SHIFT 7
+#define LINK_INPUT_TOPSIZE_MASK  (3u << LINK_INPUT_TOPSIZE_SHIFT)
 
 /* Video: the bottom screen is split into tiles of 8x8 RGB565 pixels:
    melonDS sends the DS screen (256x192 = 32x24 tiles), Azahar the 3DS bottom
