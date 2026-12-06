@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QObject>
+#include <QImage>
 #include <QStringList>
 #include "common/common_types.h"
 #include <atomic>
@@ -107,6 +108,8 @@ private:
     QAction* stop_action = nullptr;
     std::map<u64, std::string> library_names; // program id -> name in the 3DS list
     bool game_running = false;
+    std::string game_title;               // the running game (for screenshot names)
+    void TakeScreenshot(int mode);
     bool option_clock = true;
     /// how a game's save is handled when it starts: 0 ask, 1 always from the 3DS, 2 never
     static int save_mode;

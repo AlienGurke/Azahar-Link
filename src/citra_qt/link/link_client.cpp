@@ -467,6 +467,7 @@ std::string Text(const char* key) {
         {"timejump_3ds", {"3DS: a time jump is on there - undo it in the 3DS app first (Clock)",
                           "3DS: dort ist ein Zeitsprung aktiv – erst in der 3DS-App zurückstellen (Uhrzeit)"}},
         {"folder_backups", {"Backups", "Backups"}},
+        {"folder_screenshots", {"Screenshots", "Screenshots"}},
         {"folder_debug", {"Debug (log)", "Debug (Log)"}},
         {"group_connection", {"Connection", "Verbindung"}},
         {"group_video", {"Picture on the 3DS", "Bild auf dem 3DS"}},
@@ -509,6 +510,10 @@ std::string Text(const char* key) {
                         "Spielstand auf den 3DS geschrieben / vom 3DS geladen"}},
         {"notes_pause", {"Game paused / continues", "Spiel pausiert / geht weiter"}},
         {"notes_battery", {"Battery low", "Akku schwach"}},
+        {"notes_screenshot", {"Screenshot saved", "Screenshot gespeichert"}},
+        {"shot_saved", {"3DS Link: screenshot saved: %1", "3DS Link: Screenshot gespeichert: %1"}},
+        {"shot_saved_3ds", {"Screenshot saved", "Screenshot gespeichert"}},
+        {"shot_failed", {"3DS Link: screenshot failed", "3DS Link: Screenshot fehlgeschlagen"}},
         {"pause_loss", {"3DS Link: game paused - the 3DS is gone (continues when you are back in "
                         "the game on the 3DS)",
                         "3DS Link: Spiel pausiert – der 3DS ist weg (geht weiter, sobald du am 3DS "
@@ -1187,6 +1192,9 @@ int Client::PollEvents() {
         }
         launch_wanted = true;
         Log("3DS: start " + std::string(reinterpret_cast<const char*>(out.data() + sizeof(ev)), len));
+    } else if (ev.type == LINK_EVENT_SCREENSHOT) {
+        screenshot_wanted = static_cast<int>(ev.reserved < LINK_SHOT_MODES ? ev.reserved : LINK_SHOT_BOTH);
+        Log("3DS: screenshot");
     } else if (ev.type == LINK_EVENT_STOPGAME) {
         stop_game_wanted = true;
         Log("3DS: end the game");

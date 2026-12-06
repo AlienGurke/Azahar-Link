@@ -43,6 +43,7 @@ enum class Note {
     Save,       // save written to / loaded from the 3DS
     Pause,      // game paused / continues
     Battery,    // battery low
+    Screenshot, // a screenshot from the 3DS menu saved
 };
 bool NoteShown(Note n);
 void SetNoteShown(Note n, bool shown);
@@ -109,6 +110,15 @@ public:
     /// A message for the status bar of Azahar (from any thread).
     void NotifyUser(const std::string& msg, Note kind = Note::Always) {
         PushMessage(msg, kind);
+    }
+    /// The 3DS asks for a screenshot (LINK_SHOT_*); true once.
+    bool TakeScreenshotRequest(int& mode) {
+        const int m = screenshot_wanted.exchange(-1);
+        if (m < 0) {
+            return false;
+        }
+        mode = m;
+        return true;
     }
     /// The player is back in the game on the 3DS (after it was gone); true once.
     bool TakeResumeRequest() {
@@ -223,6 +233,7 @@ private:
     int PollEvents();
     void PushMessage(const std::string& msg, Note kind = Note::Always);
     std::atomic<bool> resume_wanted{false};
+    std::atomic<int> screenshot_wanted{-1}; // LINK_SHOT_* asked for by the 3DS
     std::atomic<uint32_t> options{0};          // LINK_OPT_* (sent on every connect)
     std::atomic<int64_t> time_jump{0};         // seconds (LinkOptionsExt)
     bool timejump_told = false;                // "time jump active on the 3DS" said once

@@ -39,6 +39,14 @@
 #include "citra_qt/link/link_save.h"
 #include "citra_qt/link/link_activity.h"
 #include "citra_qt/link/link_ui.h"
+#include <QDateTime>
+#include <QRegularExpression>
+#include "citra_qt/util/util.h"
+#include <memory>
+#include <QImage>
+#include "core/frontend/framebuffer_layout.h"
+#include "video_core/gpu.h"
+#include "video_core/renderer_base.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QScreen>
@@ -46,6 +54,8 @@
 #include <QVBoxLayout>
 #include <ctime>
 #include <QDateTime>
+#include <QRegularExpression>
+#include <memory>
 #include <fmt/format.h>
 #include "core/hle/service/cfg/cfg.h"
 #include "core/hle/service/hid/hid.h"
@@ -218,6 +228,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
             });
         };
         add_folder("folder_backups", [] { return BackupRoot(); });
+        add_folder("folder_screenshots", [] { return LinkDir("Screenshots"); });
         add_folder("folder_debug", [] { return LinkDir("Debug"); });
         add_folder("folder_playtime", [] { return Activity::Folder(); });
     }
@@ -458,6 +469,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
             {Note::Save, "no_note_save", "notes_save"},
             {Note::Pause, "no_note_pause", "notes_pause"},
             {Note::Battery, "no_note_battery", "notes_battery"},
+            {Note::Screenshot, "no_note_screenshot", "notes_screenshot"},
         };
         for (const auto& n : kNotes) {
             SetNoteShown(n.note, !settings->value(QString::fromLatin1(n.name), false).toBool());
@@ -1313,6 +1325,55 @@ void LinkUi::HandleRemote() {
     }
 }
 
+void LinkUi::TakeScreenshot(int mode) {
+    auto& renderer = Core::System::GetInstance().GPU().Renderer();
+    const u32 scale = renderer.GetResolutionScaleFactor();
+    const auto layout = Layout::FrameLayoutFromResolutionScale(scale, false);
+    auto image = std::make_shared<QImage>(QSize(layout.width, layout.height), QImage::Format_RGB32);
+    const std::string game = game_title;
+    renderer.RequestScreenshot(
+        image->bits(),
+        [image, layout, mode, game](bool invert_y) {
+            // encoding a PNG takes a moment: not on the render thread
+            std::thread([image, layout, mode, game, invert_y] {
+                const QImage full = GetMirroredImage(*image, false, invert_y);
+                const auto part = [&full](const Common::Rectangle<u32>& r) {
+                    return full.copy(static_cast<int>(r.left), static_cast<int>(r.top),
+                                     static_cast<int>(r.GetWidth()), static_cast<int>(r.GetHeight()));
+                };
+                const QString dir = QString::fromStdString(LinkDir("Screenshots"));
+                QDir().mkpath(dir);
+                const QString base =
+                    QString::fromStdString(game.empty() ? std::string("Azahar") : game)
+                        .replace(QRegularExpression(QStringLiteral("[\\/:*?\"<>|]")), QStringLiteral("_")) +
+                    QStringLiteral(" ") +
+                    QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
+                QString name = base + QStringLiteral(".png");
+                bool ok = !full.isNull();
+                if (ok && mode == LINK_SHOT_TOP) {
+                    ok = part(layout.top_screen).save(dir + QStringLiteral("/") + name, "PNG");
+                } else if (ok && mode == LINK_SHOT_BOTTOM) {
+                    ok = part(layout.bottom_screen).save(dir + QStringLiteral("/") + name, "PNG");
+                } else if (ok && mode == LINK_SHOT_SEPARATE) {
+                    ok = part(layout.top_screen).save(dir + QStringLiteral("/") + base + QStringLiteral(" top.png"), "PNG") &&
+                         part(layout.bottom_screen).save(dir + QStringLiteral("/") + base + QStringLiteral(" bottom.png"), "PNG");
+                    name = base + QStringLiteral(" top/bottom.png");
+                } else if (ok) {
+                    ok = full.save(dir + QStringLiteral("/") + name, "PNG");
+                }
+                Client& c = Get();
+                if (ok) {
+                    c.NotifyUser(QString::fromStdString(Text("shot_saved")).arg(name).toStdString(),
+                                 Note::Screenshot);
+                    c.SetStatusText(Text("shot_saved_3ds"));
+                } else {
+                    c.NotifyUser(Text("shot_failed"));
+                }
+            }).detach();
+        },
+        layout);
+}
+
 void LinkUi::Poll() {
     Client& client = Get();
     HandleRemote();
@@ -1336,6 +1397,14 @@ void LinkUi::Poll() {
             }
         }
         client.SetGameName(title);
+        game_title = title;
+    }
+
+    // a screenshot asked for on the 3DS (as in melonDS-Link): Azahar's own screenshot at its
+    // internal resolution, top screen above the bottom one; saved in Azahar-Link/Screenshots
+    int shot_mode = 0;
+    if (client.TakeScreenshotRequest(shot_mode) && running) {
+        TakeScreenshot(shot_mode);
     }
 
     // the 3DS clock: Azahar's clock offset is set so its games see the same time
