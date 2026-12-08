@@ -40,6 +40,7 @@
 #include "citra_qt/link/link_activity.h"
 #include "citra_qt/link/link_ui.h"
 #include <QDateTime>
+#include <QFile>
 #include <QRegularExpression>
 #include "citra_qt/util/util.h"
 #include <memory>
@@ -1297,7 +1298,15 @@ void LinkUi::HandleRemote() {
         }
     }
     std::string path;
+    // a game to start waits while a backup is being loaded (the game would take its save
+    // from the 3DS in the middle of it)
+    static std::string launch_waiting;
     if (client.TakeLaunchRequest(path)) {
+        launch_waiting = path;
+    }
+    if (!launch_waiting.empty() && !restoring) {
+        path = launch_waiting;
+        launch_waiting.clear();
         const QString game = QString::fromStdString(path);
         if (!game_list || !QFileInfo::exists(game)) {
             Log("3DS: cannot start " + path + " (not found)");
@@ -1319,6 +1328,16 @@ void LinkUi::HandleRemote() {
 }
 
 void LinkUi::TakeScreenshot(int mode) {
+    // one at a time: a new request while one is open replaces it in the renderer, which then
+    // writes into the image of the dropped one (quick screenshots crashed Azahar)
+    static std::atomic<bool> pending{false};
+    static std::atomic<s64> pending_since{0};
+    const s64 now_ms = QDateTime::currentMSecsSinceEpoch();
+    if (pending.load() && now_ms - pending_since.load() < 5000) {
+        return;
+    }
+    pending = true;
+    pending_since = now_ms;
     auto& renderer = Core::System::GetInstance().GPU().Renderer();
     const u32 scale = renderer.GetResolutionScaleFactor();
     const auto layout = Layout::FrameLayoutFromResolutionScale(scale, false);
@@ -1327,6 +1346,7 @@ void LinkUi::TakeScreenshot(int mode) {
     renderer.RequestScreenshot(
         image->bits(),
         [image, layout, mode, game](bool invert_y) {
+            pending = false;
             // encoding a PNG takes a moment: not on the render thread
             std::thread([image, layout, mode, game, invert_y] {
                 const QImage full = GetMirroredImage(*image, false, invert_y);
@@ -1336,11 +1356,20 @@ void LinkUi::TakeScreenshot(int mode) {
                 };
                 const QString dir = QString::fromStdString(LinkDir("Screenshots"));
                 QDir().mkpath(dir);
-                const QString base =
+                const QString stem =
                     QString::fromStdString(game.empty() ? std::string("Azahar") : game)
                         .replace(QRegularExpression(QStringLiteral("[\\/:*?\"<>|]")), QStringLiteral("_")) +
                     QStringLiteral(" ") +
                     QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
+                QString base = stem;
+                // two in one second: " (2)" and so on
+                const auto taken = [&dir](const QString& b) {
+                    return QFile::exists(dir + QStringLiteral("/") + b + QStringLiteral(".png")) ||
+                           QFile::exists(dir + QStringLiteral("/") + b + QStringLiteral(" top.png"));
+                };
+                for (int n = 2; taken(base) && n < 100; n++) {
+                    base = stem + QStringLiteral(" (%1)").arg(n);
+                }
                 QString name = base + QStringLiteral(".png");
                 bool ok = !full.isNull();
                 if (ok && mode == LINK_SHOT_TOP) {
