@@ -364,11 +364,12 @@ std::string Language() {
 // "Features and controls" (# heading, - point), built like the one of melonDS-Link
 #define HELP_EN \
     "# On the 3DS\n" \
-    "- HOME: 3DS Link menu (shows only what fits; the game gets no button of it) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom/top picture on/off, bottom/top DS size, picture timing, picture glitches · 3DS: top screen light off, battery/WiFi at the top, sound while fast forwarding, pause the game in the menu · clock, play time, language, quit the app\n" \
+    "- HOME: 3DS Link menu (shows only what fits; the game gets no button of it) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom picture on/off, top picture on/off/off (dark), bottom/top DS size, picture timing, picture glitches · 3DS: battery/WiFi at the top, sound while fast forwarding, pause the game in the menu · clock, play time, language, quit the app\n" \
     "- HOME in the menu: the HOME Menu of the 3DS\n" \
     "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
-    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload\n" \
+    "- Hold up/down: moves quickly through lists and menus\n" \
     "- 3DS game list: the games of Azahar's game list; \"3DS\" = also installed on this 3DS\n" \
+    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload\n" \
     "- Picking the game that runs only goes back to it - it is never restarted\n" \
     "- ZL + ZR together: fast forward (the game gets neither button then)\n" \
     "- melonDS and Azahar can both be connected; the game you play decides which one gets the buttons\n" \
@@ -398,11 +399,12 @@ std::string Language() {
     "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n"
 #define HELP_DE \
     "# Auf dem 3DS\n" \
-    "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten/oben an/aus, DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Beleuchtung oben aus, Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
+    "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten an/aus, Bild oben an/aus/aus (dunkel), DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
     "- HOME im Menü: HOME-Menü des 3DS\n" \
     "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
-    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden\n" \
+    "- Steuerkreuz hoch/runter halten: läuft schnell durch Listen und Menüs\n" \
     "- Spieleliste 3DS: die Spiele aus Azahars Spieleliste; „3DS“ = auch auf diesem 3DS installiert\n" \
+    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden\n" \
     "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n" \
     "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten)\n" \
     "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, bestimmt, wer die Tasten bekommt\n" \
