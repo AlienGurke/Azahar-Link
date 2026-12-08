@@ -236,6 +236,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     // the settings, by topic
     menu->addSeparator();
     QMenu* conn_menu = add_menu(menu, "group_connection");
+    QMenu* take_menu = add_menu(menu, "group_take");
     QMenu* clock_menu = add_menu(menu, "group_clock");
     QMenu* video_menu = add_menu(menu, "group_video");
     QMenu* pc_menu = add_menu(menu, "group_pc");
@@ -271,7 +272,11 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
         // not paused when closed: the 3DS stays awake and the game runs on
         Get().SetOptions(on ? 0 : LINK_OPT_KEEP_AWAKE);
     });
+    add_check(conn_menu, "opt_blackout", "black_when_closed", [this](bool on) { blackout = on; },
+              false);
     conn_menu->addSeparator();
+    add_check(conn_menu, "opt_pc_input", "pc_input",
+              [](bool on) { Service::HID::LinkController::SetPcInputAllowed(on); });
     // the clock: time jump (like RTChanger on the 3DS), "remove the lock", 3DS clock
     jump_days = settings->value(QStringLiteral("time_jump_days"), 0).toInt();
     penalty_step = settings->value(QStringLiteral("penalty_step"), 0).toInt();
@@ -280,11 +285,10 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     Get().SetTimeJump(static_cast<int64_t>(jump_days) * 86400);
     connect(clock_menu, &QMenu::aboutToShow, this, [this, clock_menu] { BuildClockMenu(clock_menu); });
     clock_menu->addAction(QString()); // (filled when it opens)
-    ApplyClockOption(settings->value(QStringLiteral("clock"), true).toBool());
-    add_check(conn_menu, "opt_miis", "miis", [](bool on) { Get().option_miis = on; });
-    add_check(conn_menu, "opt_sys", "systemdata", [](bool on) { Get().option_system_data = on; });
-    add_check(conn_menu, "opt_pc_input", "pc_input",
-              [](bool on) { Service::HID::LinkController::SetPcInputAllowed(on); });
+    // taken from the 3DS on every connect
+    add_check(take_menu, "opt_clock", "clock", [this](bool on) { ApplyClockOption(on); });
+    add_check(take_menu, "opt_miis", "miis", [](bool on) { Get().option_miis = on; });
+    add_check(take_menu, "opt_sys", "systemdata", [](bool on) { Get().option_system_data = on; });
 
     // the picture on the 3DS
     {
@@ -345,10 +349,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
         Get().wifi_prio = cur;
     }
 
-    // the picture on the PC: black while closed, the 3DS battery and WiFi
-    add_check(pc_menu, "opt_blackout", "black_when_closed", [this](bool on) { blackout = on; },
-              false);
-    pc_menu->addSeparator();
+    // the picture on the PC: the 3DS battery and WiFi
     {
         status_mode = std::clamp(settings->value(QStringLiteral("status_mode"), 0).toInt(), 0, 8);
         status_battery = settings->value(QStringLiteral("status_battery"), true).toBool();
@@ -909,14 +910,6 @@ void LinkUi::BuildClockMenu(QMenu* m) {
             penalty_days = d;
             settings->setValue(QStringLiteral("penalty_days"), d);
         }
-    });
-    m->addSeparator();
-    QAction* clock = m->addAction(Q("opt_clock"));
-    clock->setCheckable(true);
-    clock->setChecked(option_clock);
-    connect(clock, &QAction::toggled, this, [this](bool on) {
-        settings->setValue(QStringLiteral("clock"), on);
-        ApplyClockOption(on);
     });
 }
 
