@@ -448,6 +448,11 @@ void Module::APTInterface::IsRegistered(Kernel::HLERequestContext& ctx) {
     rb.Push(apt->applet_manager->IsRegistered(app_id));
 
     LOG_DEBUG(Service_APT, "called app_id={:#010X}", app_id);
+    static AppletId last_logged = AppletId::None;
+    if (app_id != last_logged) {
+        last_logged = app_id;
+        LOG_ERROR(Service_APT, "Azahar-Link: IsRegistered {:03X}", app_id);
+    }
 }
 
 void Module::APTInterface::GetAttribute(Kernel::HLERequestContext& ctx) {

@@ -501,6 +501,9 @@ u32 AppletManager::CountRegisteredApplet() {
 }
 
 bool AppletManager::IsRegistered(AppletId app_id) {
+    if (home_menu_faked && app_id == AppletId::HomeMenu) {
+        return true;
+    }
     auto slot = GetAppletSlotFromId(app_id);
     return slot != AppletSlot::Error && GetAppletSlot(slot)->registered;
 }
@@ -1004,6 +1007,10 @@ Result AppletManager::PrepareToJumpToHomeMenu() {
 
     if (last_jump_to_home_slot == AppletSlot::Application) {
         EnsureHomeMenuLoaded();
+        home_menu_faked = !GetAppletSlot(AppletSlot::HomeMenu)->registered;
+        if (home_menu_faked) {
+            LOG_ERROR(Service_APT, "Azahar-Link: no HOME Menu - the jump returns to the game");
+        }
     }
 
     return ResultSuccess;
@@ -1011,6 +1018,7 @@ Result AppletManager::PrepareToJumpToHomeMenu() {
 
 Result AppletManager::JumpToHomeMenu(std::shared_ptr<Kernel::Object> object,
                                      const std::vector<u8>& buffer) {
+    home_menu_faked = false;
     if (last_jump_to_home_slot != AppletSlot::Error) {
         auto slot_data = GetAppletSlot(last_jump_to_home_slot);
         if (slot_data->applet_id != AppletId::None) {

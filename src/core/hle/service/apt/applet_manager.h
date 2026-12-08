@@ -515,6 +515,9 @@ private:
     AppletId last_prepared_library_applet = AppletId::None;
     AppletSlot last_system_launcher_slot = AppletSlot::Error;
     AppletSlot last_jump_to_home_slot = AppletSlot::Error;
+    // Azahar-Link: a jump to the HOME Menu is pending but there is no HOME Menu (no system
+    // files); the game waits for it to register, so it is reported as there until the jump.
+    bool home_menu_faked = false;
     bool ordered_to_close_sys_applet = false;
     bool ordered_to_close_application = false;
     bool application_cancelled = false;
