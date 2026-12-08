@@ -609,7 +609,6 @@ Result AppletManager::CreateHLEApplet(AppletId id, AppletId parent, bool preload
 }
 
 Result AppletManager::PrepareToStartLibraryApplet(AppletId applet_id) {
-    LOG_ERROR(Service_APT, "Azahar-Link: PrepareToStartLibraryApplet {:03X}", applet_id);
     // The real APT service returns an error if there's a pending APT parameter when this function
     // is called.
     if (next_parameter) {
@@ -857,7 +856,6 @@ Result AppletManager::PrepareToStartSystemApplet(AppletId applet_id) {
 
 Result AppletManager::StartSystemApplet(AppletId applet_id, std::shared_ptr<Kernel::Object> object,
                                         const std::vector<u8>& buffer) {
-    LOG_ERROR(Service_APT, "Azahar-Link: StartSystemApplet {:03X}", applet_id);
     // Azahar-Link: the game's electronic manual cannot be shown here; the game waited for it
     // to close and hung (Rumble World, "manual" in its menu). Tell the game it closed at once.
     if (applet_id == AppletId::InstructionManual) {
@@ -1009,7 +1007,7 @@ Result AppletManager::PrepareToJumpToHomeMenu() {
         EnsureHomeMenuLoaded();
         home_menu_faked = !GetAppletSlot(AppletSlot::HomeMenu)->registered;
         if (home_menu_faked) {
-            LOG_ERROR(Service_APT, "Azahar-Link: no HOME Menu - the jump returns to the game");
+            LOG_WARNING(Service_APT, "Azahar-Link: no HOME Menu - the jump returns to the game");
         }
     }
 
@@ -1032,7 +1030,7 @@ Result AppletManager::JumpToHomeMenu(std::shared_ptr<Kernel::Object> object,
                 // game again - picture stuck, sound on (Rumble World opens its manual this way).
                 // Act as if the HOME Menu was left at once.
                 if (!GetAppletSlot(AppletSlot::HomeMenu)->registered) {
-                    LOG_ERROR(Service_APT,
+                    LOG_WARNING(Service_APT,
                                 "Azahar-Link: jump to the HOME Menu without a HOME Menu - "
                                 "back to the game at once");
                     param.destination_id = AppletId::Application;
