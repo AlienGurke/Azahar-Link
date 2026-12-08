@@ -76,6 +76,10 @@ public:
         bool charging = false;
         bool lid_closed = false;
     };
+    // the 3DS Link menu is open and its setting says: pause the game (LINK_INPUT_MENU)
+    bool MenuPause() const {
+        return menu_pause.load();
+    }
     ConsoleState GetConsoleState();
 
     /// Name of the running game (empty = none), shown in the 3DS app.
@@ -435,6 +439,7 @@ private:
     std::atomic<bool> lid_closed{false};  // closed: nobody sees the picture
     std::atomic<bool> idle{false};        // melonDS is the active emulator on the 3DS
     std::atomic<bool> top_wanted{false};  // the 3DS shows the top screen now (LINK_INPUT_TOP)
+    std::atomic<bool> menu_pause{false};  // LINK_INPUT_MENU
     std::atomic<bool> bottom_off{false};  // ... and not the bottom one (LINK_INPUT_NOBOTTOM)
     // ZL + ZR on the 3DS: Azahar's turbo while held (LINK_INPUT_FASTFWD); what it changed, so it
     // is undone exactly (the turbo hotkey of Azahar itself stays as it was)

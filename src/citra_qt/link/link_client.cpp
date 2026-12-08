@@ -364,8 +364,8 @@ std::string Language() {
 // "Features and controls" (# heading, - point), built like the one of melonDS-Link
 #define HELP_EN \
     "# On the 3DS\n" \
-    "- SELECT + START: 3DS Link menu (shows only what fits) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom/top picture on/off, bottom/top DS size, picture timing, picture glitches · 3DS: top screen light off, battery/WiFi at the top, sound while fast forwarding · clock, play time, language, quit the app\n" \
-    "- L + R + SELECT + START (hold): quit the app\n" \
+    "- HOME: 3DS Link menu (shows only what fits; the game gets no button of it) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom/top picture on/off, bottom/top DS size, picture timing, picture glitches · 3DS: top screen light off, battery/WiFi at the top, sound while fast forwarding, pause the game in the menu · clock, play time, language, quit the app\n" \
+    "- HOME in the menu: the HOME Menu of the 3DS\n" \
     "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
     "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload\n" \
     "- 3DS game list: the games of Azahar's game list; \"3DS\" = also installed on this 3DS\n" \
@@ -398,8 +398,8 @@ std::string Language() {
     "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n"
 #define HELP_DE \
     "# Auf dem 3DS\n" \
-    "- SELECT + START: 3DS-Link-Menü (zeigt nur, was gerade passt) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten/oben an/aus, DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Beleuchtung oben aus, Akku/WLAN oben, Ton beim Vorspulen · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
-    "- L + R + SELECT + START (halten): App beenden\n" \
+    "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten/oben an/aus, DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Beleuchtung oben aus, Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
+    "- HOME im Menü: HOME-Menü des 3DS\n" \
     "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
     "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden\n" \
     "- Spieleliste 3DS: die Spiele aus Azahars Spieleliste; „3DS“ = auch auf diesem 3DS installiert\n" \
@@ -1974,6 +1974,7 @@ void Client::Worker(std::string host) {
                     // echo - only the state of the console
                     top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
                     bottom_off = (pkt.flags & LINK_INPUT_NOBOTTOM) != 0;
+                    menu_pause = (pkt.flags & LINK_INPUT_MENU) != 0;
                     SetLinkTurbo((pkt.flags & LINK_INPUT_FASTFWD) != 0 &&
                                      (pkt.flags & LINK_INPUT_IDLE) == 0,
                                  (pkt.flags & LINK_INPUT_FFMUTE) != 0);

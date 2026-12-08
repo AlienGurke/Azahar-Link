@@ -476,6 +476,8 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_INPUT_FASTFWD  512u   /* ZL + ZR held on the 3DS: fast forward meanwhile (Azahar's
                                       turbo, melonDS's fast forward); the game gets neither key */
 #define LINK_INPUT_FFMUTE   1024u  /* the 3DS setting: no sound while fast forwarding */
+#define LINK_INPUT_MENU     2048u  /* the 3DS Link menu is open and its setting says: pause the
+                                      game meanwhile (it goes on when the flag is gone) */
 
 /* Video: the bottom screen is split into tiles of 8x8 RGB565 pixels:
    melonDS sends the DS screen (256x192 = 32x24 tiles), Azahar the 3DS bottom

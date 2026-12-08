@@ -1034,6 +1034,21 @@ void LinkUi::Console() {
             ShowNote(Q("pause_loss"));
         }
     }
+    // the 3DS Link menu is open and the 3DS says: pause the game meanwhile (no message)
+    {
+        const bool want = st == State::Connected && client.MenuPause();
+        if (want && !paused_by_menu && running && !paused) {
+            pause();
+            paused_by_menu = true;
+        } else if (!want && paused_by_menu) {
+            paused_by_menu = false;
+            if (st == State::Connecting && pause_on_loss) {
+                paused_by_loss = true; // gone while in the menu: stays paused like a loss
+            } else if (!paused_by_lid && !paused_by_loss && running && paused) {
+                resume();
+            }
+        }
+    }
     if (st == State::Disconnected) {
         paused_by_loss = paused_by_lid = false;
     }

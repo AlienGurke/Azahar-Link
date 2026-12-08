@@ -90,6 +90,7 @@ private:
     int status_mode = 0;      // 0 off, 1 always, 2 moving, 3.. every 5/10/20/30/60 min, 8 wandering
     bool status_battery = true, status_wifi = true, status_big_only = true;
     bool paused_by_loss = false, paused_by_lid = false;
+    bool paused_by_menu = false; // the 3DS Link menu is open (its setting on the 3DS)
     State last_state = State::Disconnected;
     int battery_warned = 101;  // lowest battery hint given (101 = none)
     qint64 status_shown_at = 0;
