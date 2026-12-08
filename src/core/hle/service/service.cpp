@@ -187,6 +187,16 @@ void ServiceFrameworkBase::HandleSyncRequest(Kernel::HLERequestContext& context)
 
     LOG_TRACE(Service, "{}",
               MakeFunctionString(info->name, GetServiceName(), context.CommandBuffer()));
+    // Azahar-Link: trace APT calls (applets, HOME Menu); error level so the log is written
+    // out at once even when the game hangs afterwards. Repeats are skipped.
+    if (GetServiceName().starts_with("APT") ||
+        (GetServiceName().starts_with("gsp") && std::string_view(info->name).ends_with("Right"))) {
+        static std::string last_apt_call;
+        if (last_apt_call != info->name) {
+            last_apt_call = info->name;
+            LOG_ERROR(Service_APT, "Azahar-Link APT call: {}", info->name);
+        }
+    }
     const auto call_start = std::chrono::steady_clock::now();
     handler_invoker(this, info->handler_callback, context);
     // 3DS Link: slow calls hold up the emulation (for the log)
