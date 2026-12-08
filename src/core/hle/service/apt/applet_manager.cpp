@@ -1020,6 +1020,19 @@ Result AppletManager::JumpToHomeMenu(std::shared_ptr<Kernel::Object> object,
 
             switch (slot_data->attributes.applet_pos) {
             case AppletPos::Application:
+                // Azahar-Link: without a HOME Menu (no system files) nothing would ever wake the
+                // game again - picture stuck, sound on (Rumble World opens its manual this way).
+                // Act as if the HOME Menu was left at once.
+                if (!GetAppletSlot(AppletSlot::HomeMenu)->registered) {
+                    LOG_WARNING(Service_APT,
+                                "Azahar-Link: jump to the HOME Menu without a HOME Menu - "
+                                "back to the game at once");
+                    param.destination_id = AppletId::Application;
+                    param.sender_id = AppletId::HomeMenu;
+                    param.signal = SignalType::WakeupByPause;
+                    SendParameter(param);
+                    break;
+                }
                 active_slot = AppletSlot::HomeMenu;
 
                 param.destination_id = AppletId::HomeMenu;
