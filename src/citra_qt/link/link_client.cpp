@@ -364,60 +364,72 @@ std::string Language() {
 // "Features and controls" (# heading, - point), built like the one of melonDS-Link
 #define HELP_EN \
     "# On the 3DS\n" \
-    "- SELECT + START: 3DS Link menu - game list, save backups, display, bottom picture on/off, " \
-    "top screen off, battery/WiFi at the top, language, end the game on the PC\n" \
+    "- SELECT + START: 3DS Link menu (shows only what fits) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom/top picture on/off, bottom/top DS size, picture timing, picture glitches · 3DS: top screen light off, battery/WiFi at the top, sound while fast forwarding · clock, play time, language, quit the app\n" \
     "- L + R + SELECT + START (hold): quit the app\n" \
-    "- L + R + A: confirms everything that cannot be undone - B goes back\n" \
-    "- Tab \"3DS\": the games of Azahar's game list; A starts one on the PC\n" \
+    "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
+    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload\n" \
+    "- 3DS game list: the games of Azahar's game list; \"3DS\" = also installed on this 3DS\n" \
+    "- Picking the game that runs only goes back to it - it is never restarted\n" \
+    "- ZL + ZR together: fast forward (the game gets neither button then)\n" \
     "- melonDS and Azahar can both be connected; the game you play decides which one gets the buttons\n" \
     "- Closing the 3DS pauses the game (setting); after opening it continues by itself\n" \
+    "# Picture on the 3DS\n" \
+    "- Both screens come from the PC, the top one in 3D too (3D slider)\n" \
+    "- Method: video (H.264, New 3DS only, smoother) or tiles (any 3DS, without loss)\n" \
     "# Saves\n" \
-    "- When a game starts, its save comes from the 3DS (setting); every save in the game goes back " \
-    "to the 3DS, and once more when the game stops\n" \
+    "- When a game starts, its save comes from the 3DS (setting); every save in the game goes back to the 3DS, and once more when the game stops\n" \
     "- The save on the 3DS before is kept on the PC as a backup\n" \
     "- Put a backup back: 3DS menu \"Save backups\"\n" \
     "# In Azahar (menu 3DS Link)\n" \
     "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n" \
-    "- Open folder: Backups, Debug (in Azahar's user folder, Azahar-Link)\n" \
-    "- Connection: connect automatically, pause when the 3DS disconnects or is closed, Miis " \
-    "and system data from the 3DS, keyboard and controllers of the PC\n" \
-    "- Clock: time jump by days (at once, like RTChanger), remove the lock in two steps, the " \
-    "clock of the 3DS; connecting with a time jump asks to undo it first\n" \
-    "- Picture on the 3DS: H.264 on a New 3DS (smoother) or tiles (exact), WiFi priority\n" \
-    "- Picture on the PC: black while the 3DS is closed, 3DS battery and WiFi on the screen (kind " \
-    "to OLED screens, if wanted only in fullscreen or a big window)\n" \
+    "- Open folder: Backups, Screenshots, Debug, Play time (in Azahar's user folder, Azahar-Link)\n" \
+    "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is closed; screen black while it is closed; keyboard and controllers of the PC\n" \
+    "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts)\n" \
+    "- Clock: time jump by days (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
+    "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n" \
+    "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window)\n" \
     "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept\n" \
+    "- Play time: open the dashboard, record play time on this PC, send it to the 3DS\n" \
     "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n" \
-    "- Language, Debug (write log)\n"
+    "- Language, Debug (write log)\n" \
+    "# Good to know\n" \
+    "- Fast forward (ZL + ZR) uses Azahar's turbo speed; for normal sound while doing it: Azahar > Configure > Audio > audio stretching\n" \
+    "- Screenshots from the 3DS menu are Azahar's own, in its resolution; they go to the Screenshots folder\n" \
+    "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n"
 #define HELP_DE \
     "# Auf dem 3DS\n" \
-    "- SELECT + START: 3DS-Link-Menü – Spieleliste, Spielstand-Backups, Anzeige, Bild unten " \
-    "an/aus, oberen Bildschirm aus, Akku/WLAN oben, Sprache, Spiel am PC beenden\n" \
+    "- SELECT + START: 3DS-Link-Menü (zeigt nur, was gerade passt) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten/oben an/aus, DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Beleuchtung oben aus, Akku/WLAN oben, Ton beim Vorspulen · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
     "- L + R + SELECT + START (halten): App beenden\n" \
-    "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt – B geht zurück\n" \
-    "- Tab „3DS“: die Spiele aus Azahars Spieleliste; A startet eines am PC\n" \
-    "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, " \
-    "bestimmt, wer die Tasten bekommt\n" \
+    "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
+    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden\n" \
+    "- Spieleliste 3DS: die Spiele aus Azahars Spieleliste; „3DS“ = auch auf diesem 3DS installiert\n" \
+    "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n" \
+    "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten)\n" \
+    "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, bestimmt, wer die Tasten bekommt\n" \
     "- Zuklappen pausiert das Spiel (Einstellung); nach dem Aufklappen geht es von selbst weiter\n" \
+    "# Bild auf dem 3DS\n" \
+    "- Beide Bildschirme kommen vom PC, oben auch in 3D (3D-Regler)\n" \
+    "- Verfahren: Video (H.264, nur New 3DS, flüssiger) oder Kacheln (jeder 3DS, verlustfrei)\n" \
     "# Spielstände\n" \
-    "- Beim Spielstart kommt der Spielstand vom 3DS (Einstellung); jedes Speichern im Spiel geht " \
-    "an den 3DS zurück, und noch einmal beim Beenden\n" \
+    "- Beim Spielstart kommt der Spielstand vom 3DS (Einstellung); jedes Speichern im Spiel geht an den 3DS zurück, und noch einmal beim Beenden\n" \
     "- Der vorherige Spielstand des 3DS bleibt am PC als Backup\n" \
     "- Backup zurückspielen: 3DS-Menü „Spielstand-Backups“\n" \
     "# In Azahar (Menü 3DS Link)\n" \
-    "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Spielstand beschädigt“)\n" \
-    "- Ordner öffnen: Backups, Debug (in Azahars Benutzerordner, Azahar-Link)\n" \
-    "- Verbindung: automatisch verbinden, pausieren beim Trennen oder Zuklappen, Miis " \
-    "und Systemdaten vom 3DS, Tastatur und Controller am PC\n" \
-    "- Uhrzeit: Zeitsprung tageweise (sofort, wie RTChanger), Sperre entfernen in zwei Schritten, " \
-    "Uhrzeit vom 3DS; verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
-    "- Bild auf dem 3DS: H.264 auf dem New 3DS (flüssiger) oder Kacheln (pixelgenau), " \
-    "WLAN-Priorität\n" \
-    "- Bild am PC: schwarz solange zugeklappt, 3DS-Akku und WLAN im Bild (OLED-schonend, auf " \
-    "Wunsch nur im Vollbild oder großen Fenster)\n" \
+    "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)\n" \
+    "- Ordner öffnen: Backups, Screenshots, Debug, Spielzeit (in Azahars Benutzerordner, Azahar-Link)\n" \
+    "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n" \
+    "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften)\n" \
+    "- Uhrzeit: Zeitsprung tageweise (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
+    "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), WLAN-Priorität\n" \
+    "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster)\n" \
     "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups bleiben\n" \
+    "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden\n" \
     "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n" \
-    "- Sprache, Debug (Log schreiben)\n"
+    "- Sprache, Debug (Log schreiben)\n" \
+    "# Gut zu wissen\n" \
+    "- Vorspulen (ZL + ZR) nutzt Azahars Turbo-Geschwindigkeit; damit der Ton dabei normal klingt: Azahar > Einstellungen > Audio > Audio-Stretching\n" \
+    "- Screenshots vom 3DS-Menü aus macht Azahar in seiner Auflösung; sie landen im Ordner Screenshots\n" \
+    "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft danach einfach weiter\n"
 
 std::string Text(const char* key) {
     struct Entry {
