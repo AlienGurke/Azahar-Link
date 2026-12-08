@@ -404,6 +404,7 @@ private:
     std::mutex library_mutex;
     std::string library_text;
     std::atomic<bool> library_dirty{false};
+    std::atomic<bool> poll_waiting{false}; // asking for events found the connection busy
     std::atomic<bool> library_unsupported{false}; // the app on the 3DS is older
     std::string launch_path;
     std::atomic<bool> launch_wanted{false};
