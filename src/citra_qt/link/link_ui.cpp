@@ -132,7 +132,10 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     game_list = window->findChild<GameList*>();
     stop_action = window->findChild<QAction*>(QStringLiteral("action_Stop"));
     if (game_list) {
-        connect(game_list, &GameList::PopulatingCompleted, this, [this] { UpdateLibrary(); });
+        connect(game_list, &GameList::PopulatingCompleted, this, [this] {
+            Log("game list: Azahar has read it (" + SinceStart() + ")");
+            UpdateLibrary();
+        });
         QTimer::singleShot(0, this, [this] { UpdateLibrary(); }); // in case it is done already
     }
     // the link's settings (azahar-link.ini, before: 3ds-link.ini - renamed once)
@@ -537,6 +540,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     timer->start(250);
 
     const QString host = settings->value(QStringLiteral("host")).toString();
+    Log("menu ready (" + SinceStart() + ")");
     if (auto_action->isChecked() && !host.isEmpty()) {
         // (a time jump: asked once the window is there)
         QTimer::singleShot(0, this, [this, host] {

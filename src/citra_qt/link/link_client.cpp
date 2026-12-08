@@ -320,6 +320,15 @@ void SetLogging(bool on) {
     }
 }
 
+// when Azahar started (as early as it goes: when this file's globals are set up), for the
+// log: how long the start up to the connection and the game list takes
+static const auto kStarted = std::chrono::steady_clock::now();
+std::string SinceStart() {
+    const double s =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - kStarted).count();
+    return fmt::format("{:.1f} s after Azahar started", s);
+}
+
 void Log(const std::string& line) {
     if (!Logging()) {
         return;
@@ -1078,7 +1087,7 @@ void Client::SendLibrary() {
         library_unsupported = true;
         Log("library: the 3DS app is too old for the 3DS game list");
     } else {
-        Log("library: sent " + std::to_string(text.size()) + " bytes");
+        Log("library: sent " + std::to_string(text.size()) + " bytes (" + SinceStart() + ")");
     }
 }
 
@@ -1891,7 +1900,7 @@ void Client::Worker(std::string host) {
         }
         ActivitySync::Reset();
         UpdateCapture();
-        Log("connected to " + host);
+        Log("connected to " + host + " (" + SinceStart() + ")");
         const std::string name(hello.name, strnlen(hello.name, sizeof(hello.name)));
         PushMessage(Format(Text("connected"), name, host), Note::Connection);
         ever_connected = true;

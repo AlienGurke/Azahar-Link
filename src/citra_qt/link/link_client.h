@@ -505,6 +505,7 @@ std::string LinkDir(const std::string& sub = {});
 
 /// A line in <user>/Azahar-Link/Debug/link-log.txt (what the link did, for finding problems).
 void Log(const std::string& line);
+std::string SinceStart(); // "12.3 s after Azahar started"
 // the log can be switched off (Debug menu); on by default
 void SetLogging(bool on);
 bool Logging();
