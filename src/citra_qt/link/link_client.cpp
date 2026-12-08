@@ -1652,6 +1652,33 @@ void Client::SyncMiis(bool report_unchanged) {
     const LinkArchiveReq ar = {LINK_ARCHIVE_SHARED_EXTDATA, LINK_MEDIA_NAND, LINK_MII_EXTDATA_LOW,
                                LINK_MII_EXTDATA_HIGH, 0, 0};
     uint16_t status = 0;
+    const std::string dir = FileUtil::GetUserPath(FileUtil::UserPath::NANDDir) +
+                            "data/00000000000000000000000000000000/extdata/00048000/F000000B/user/";
+    const std::string path = dir + "CFL_DB.dat";
+    std::string current;
+    if (FileUtil::Exists(path)) {
+        FileUtil::ReadFileToString(false, path, current);
+    }
+    // unchanged on the 3DS (size and checksum, worked out there): nothing to fetch - the
+    // whole database took ~11 s over the WiFi on every connect
+    if (!current.empty()) {
+        uint64_t size = 0, hash = 0;
+        uint16_t hst = 0;
+        if (!ArcHash(ar, "/CFL_DB.dat", size, hash, hst)) {
+            return; // connection gone
+        }
+        uint64_t mine = LINK_FNV64_INIT;
+        for (const char c : current) {
+            mine = (mine ^ static_cast<uint8_t>(c)) * LINK_FNV64_PRIME;
+        }
+        if (hst == LINK_OK && size == current.size() && hash == mine) {
+            Log("miis: unchanged on the 3DS");
+            if (report_unchanged) {
+                PushMessage(Text("mii_same"));
+            }
+            return;
+        }
+    }
     std::vector<uint8_t> data;
     if (!ArcRead(ar, "/CFL_DB.dat", data, status)) {
         return; // connection gone; the next connect tries again
@@ -1673,13 +1700,6 @@ void Client::SyncMiis(bool report_unchanged) {
         return;
     }
 
-    const std::string dir = FileUtil::GetUserPath(FileUtil::UserPath::NANDDir) +
-                            "data/00000000000000000000000000000000/extdata/00048000/F000000B/user/";
-    const std::string path = dir + "CFL_DB.dat";
-    std::string current;
-    if (FileUtil::Exists(path)) {
-        FileUtil::ReadFileToString(false, path, current);
-    }
     if (current.size() == data.size() && std::memcmp(current.data(), data.data(), data.size()) == 0) {
         if (report_unchanged) {
             PushMessage(Text("mii_same"));
