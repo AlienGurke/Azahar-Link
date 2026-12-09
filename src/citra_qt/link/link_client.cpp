@@ -1776,6 +1776,9 @@ void Client::Worker(std::string host) {
         }
         if (!ok) {
             closesock(ts);
+            if (failed_tries > 0 && failed_tries % 100 == 0) {
+                Log(fmt::format("still no answer from {} after {} tries", host, failed_tries));
+            }
             if (++failed_tries == 6 && !ever_connected) {
                 // no answer: a VPN on the PC (the test: the 3DS was not found at all) or the
                 // 3DS in another WiFi - then this PC would go another way than its own network
@@ -2236,8 +2239,15 @@ void Client::Worker(std::string host) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         input_run = false;
+        const auto join_start = std::chrono::steady_clock::now();
         activity_thread.join();
         input_thread.join();
+        const double join_s =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - join_start).count();
+        Log(fmt::format("connection over ({}{}), knocking again", lost_by_lid ? "the 3DS was closed" :
+                        stop_requested ? "disconnected here" : "lost",
+                        join_s > 1.0 ? fmt::format(", its threads took {:.1f} s to end", join_s) : ""));
+        failed_tries = 0;
 
         have_video_addr = false;
         CloseSockets();
