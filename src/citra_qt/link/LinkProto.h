@@ -30,6 +30,8 @@
 #define LINK_MAGIC          0x4B4C444Du /* "MDLK" */
 #define LINK_VERSION        16u
 #define LINK_TCP_PORT       6543
+#define LINK_TCP_PORTS      3      /* the 3DS takes the first free of 6543..6545 (a port can stay
+                                      taken ~60 s after the app ended); the PC tries them in turn */
 #define LINK_UDP_PORT       6544
 #define LINK_VIDEO_PORT     6545   /* UDP, PC -> 3DS: bottom screen tiles */
 

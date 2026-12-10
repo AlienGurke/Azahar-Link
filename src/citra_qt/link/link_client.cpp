@@ -1759,11 +1759,15 @@ void Client::Worker(std::string host) {
         connect_hint.clear();
     }
     bool ever_connected = false;
+    int port_index = 0;      // which of the LINK_TCP_PORTS
     int failed_tries = 0; // no answer in a row (after ~10 s: say why that may be, once)
     while (!stop_requested) {
         state = State::Connecting;
 
         // --- TCP connect (non-blocking with a timeout) ---
+        // the 3DS takes the first free of LINK_TCP_PORTS (one can stay taken ~60 s after the
+        // app ended): the last one that worked first, then the others in turn
+        tcp_addr.sin_port = htons(static_cast<uint16_t>(LINK_TCP_PORT + port_index));
         sock_t ts = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         SetNonBlocking(ts, true);
         connect(ts, reinterpret_cast<sockaddr*>(&tcp_addr), sizeof(tcp_addr));
@@ -1776,6 +1780,7 @@ void Client::Worker(std::string host) {
         }
         if (!ok) {
             closesock(ts);
+            port_index = (port_index + 1) % LINK_TCP_PORTS;
             if (failed_tries > 0 && failed_tries % 100 == 0) {
                 Log(fmt::format("still no answer from {} after {} tries", host, failed_tries));
             }
@@ -1913,7 +1918,9 @@ void Client::Worker(std::string host) {
         }
         ActivitySync::Reset();
         UpdateCapture();
-        Log("connected to " + host + " (" + SinceStart() + ")");
+        Log("connected to " + host +
+            (port_index ? fmt::format(" on port {}", LINK_TCP_PORT + port_index) : std::string()) +
+            " (" + SinceStart() + ")");
         const std::string name(hello.name, strnlen(hello.name, sizeof(hello.name)));
         PushMessage(Format(Text("connected"), name, host), Note::Connection);
         ever_connected = true;
