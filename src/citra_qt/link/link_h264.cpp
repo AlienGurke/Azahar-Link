@@ -117,6 +117,14 @@ void H264Encoder::SetBitrate(int bitrate) {
     impl->enc->SetOption(ENCODER_OPTION_BITRATE, &info);
 }
 
+void H264Encoder::SetFrameRate(int fps) {
+    if (!impl->enc) {
+        return;
+    }
+    float rate = static_cast<float>(fps);
+    impl->enc->SetOption(ENCODER_OPTION_FRAME_RATE, &rate);
+}
+
 bool H264Encoder::Encode(const uint8_t* i420, bool force_key, int64_t time_ms,
                          std::vector<uint8_t>& out, bool& is_key) {
     out.clear();
@@ -173,6 +181,7 @@ bool H264Encoder::IsOpen() const {
     return false;
 }
 void H264Encoder::SetBitrate(int) {}
+void H264Encoder::SetFrameRate(int) {}
 bool H264Encoder::Encode(const uint8_t*, bool, int64_t, std::vector<uint8_t>& out, bool& is_key) {
     out.clear();
     is_key = false;

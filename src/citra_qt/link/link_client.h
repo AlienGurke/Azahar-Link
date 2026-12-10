@@ -390,7 +390,24 @@ private:
     int h264_silent = 0;            // statistics in a row in which the 3DS showed nothing
     int64_t h264_changed_ms = 0;    // when the picture last changed
     bool h264_settled = true;       // a key frame went out since it stands still
-    int h264_bitrate = 8'000'000;
+    // bits a second of picture data the encoder aims at (the parity comes on top), for the
+    // frames a second it really gets (h264_fps) - see H264RateMax
+    int h264_bitrate = 2'500'000;
+    int h264_fps = 60;              // frames a second the encoder is set to (SetFrameRate)
+    int64_t h264_fps_ms = 0;        // ... since then
+    double h264_content_gap = 1.0;  // Azahar frames between changed pictures, lately (2: 30 fps)
+    // the data rate's judgement, about once a second: receipts' delay in that time (and the
+    // usual one), picture data made, when it was last lowered
+    int64_t rate_window_ms = 0, rate_delay_sum = 0, rate_delay_n = 0, rate_cut_ms = 0;
+    double rate_delay_base = 0;
+    uint64_t rate_data_bytes = 0;
+    uint64_t stats_rate_cuts = 0, stats_rate_ups = 0;
+    // the receipts stopped (a dropout of the WiFi): no new frames meanwhile, see SendH264
+    uint32_t ack_progress_seq = 0;
+    int64_t ack_progress_ms = 0;    // when the receipts last went further (0: none yet)
+    bool h264_stalled = false;
+    int64_t h264_stall_since = 0;
+    uint64_t stats_stalls = 0, stats_stall_ms = 0, stats_stall_held = 0;
     double h264_pace = 3.0e6;       // bytes a second a frame goes out at (see SendH264)
     bool h264_loss_since_key = true; // a data packet the 3DS could not rebuild since the last key frame
     bool h264_second_key = false;    // send one more key frame right after the first

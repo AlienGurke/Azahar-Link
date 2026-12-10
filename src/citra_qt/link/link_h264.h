@@ -30,6 +30,10 @@ public:
     void Close();
     bool IsOpen() const;
     void SetBitrate(int bitrate);
+    /// The frames a second the encoder gets. OpenH264's rate control gives every frame
+    /// bitrate / fps (it does not go by the time stamps): with fewer frames than this, less
+    /// than the bit rate comes out; with more, more.
+    void SetFrameRate(int fps);
 
     /// I420 input (Y, then U, then V, no padding). `force_key`: start with SPS/PPS + IDR.
     /// `time_ms`: when the picture was taken (the rate control works with real time).
