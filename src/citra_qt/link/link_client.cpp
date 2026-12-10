@@ -2294,7 +2294,7 @@ void Client::Worker(std::string host) {
                                  if (!input_run || stop_requested) {
                                      return false;
                                  }
-                                 // 8 s: a 3DS that stopped answering is let go of soon (the
+                                 // 20 s: a 3DS that stopped answering is let go of (the
                                  // main loop cannot ask for events meanwhile)
                                  return Raw(cmd, in, st, out, 20000);
                              },
