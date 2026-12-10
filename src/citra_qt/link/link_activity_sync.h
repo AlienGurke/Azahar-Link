@@ -14,7 +14,8 @@
 
 namespace Link::ActivitySync {
 
-/// one request to the 3DS: false when the connection failed
+/// one request to the 3DS: false when the connection failed (or is ending) - the exchange
+/// then stops at once
 using Transport = std::function<bool(uint16_t cmd, const std::vector<uint8_t>& in,
                                      uint16_t& status, std::vector<uint8_t>& out)>;
 
@@ -24,6 +25,9 @@ struct Config {
     std::string pc_name;   ///< shown on the 3DS
     bool send_to_3ds = true; ///< "Send play time to the 3DS"
     std::string tag;       ///< "azahar" / "melonds" (several emulators connected at once)
+    /// where this PC notes what of its own files each 3DS already has (size and hash at the
+    /// last upload that worked); empty: everything of its own goes every time
+    std::string state_file;
     /// true while a game runs here: then nothing is exchanged (it would take WiFi and the
     /// connection from the game) - checked again between files
     std::function<bool()> busy;

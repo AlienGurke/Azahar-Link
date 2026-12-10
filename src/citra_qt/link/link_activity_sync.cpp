@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -25,12 +26,13 @@ constexpr int64_t kAgainMs = 10 * 60 * 1000; // compared again after 10 minutes
 using Files = std::map<std::string, uint64_t>;  // path in the folder ("icons/x.smdh") -> size
 using Folders = std::map<std::string, Files>;   // "pc-<id>" / "3ds-<id>" -> files
 
-std::mutex g_mutex;
+// (atomics, no lock: MarkDirty comes from the GUI thread and must never wait for an
+// exchange, which takes many requests)
 std::atomic<uint64_t> g_console{0};
-bool g_unsupported = false;
-bool g_dirty = true;
-int64_t g_next = 0;
-int g_told = -1; // the last answer written to the log
+std::atomic<bool> g_unsupported{false};
+std::atomic<bool> g_dirty{true};
+std::atomic<int64_t> g_next{0};
+std::atomic<int> g_told{-1}; // the last answer written to the log
 
 int64_t NowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -76,22 +78,27 @@ uint64_t Progress(const Files& f) {
 
 // ------------------------------------------------------------------ the 3DS side
 
-bool Call(const Transport& t, uint16_t cmd, const std::vector<uint8_t>& in, uint16_t& status,
-          std::vector<uint8_t>& out) {
+/// how a request went: done, the 3DS said no (status), the connection is gone, or the file
+/// changed on the 3DS while it was read (shorter than listed: read again after a new scan)
+enum class Io { Ok, Status, Lost, Changed };
+
+Io Call(const Transport& t, uint16_t cmd, const std::vector<uint8_t>& in, uint16_t& status,
+        std::vector<uint8_t>& out) {
     out.clear();
-    return t(cmd, in, status, out);
+    if (!t(cmd, in, status, out)) {
+        return Io::Lost;
+    }
+    return status == LINK_OK ? Io::Ok : Io::Status;
 }
 
-bool ListRemote(const Transport& t, const std::string& path,
-                std::vector<std::pair<std::string, std::pair<bool, uint64_t>>>& out) {
+Io ListRemote(const Transport& t, const std::string& path,
+              std::vector<std::pair<std::string, std::pair<bool, uint64_t>>>& out) {
     out.clear();
     std::vector<uint8_t> in(path.begin(), path.end()), resp;
     uint16_t st = 0;
-    if (!Call(t, LINK_CMD_LISTDIR, in, st, resp)) {
-        return false;
-    }
-    if (st != LINK_OK) {
-        return true; // not there: empty
+    const Io r = Call(t, LINK_CMD_LISTDIR, in, st, resp);
+    if (r != Io::Ok) {
+        return r == Io::Lost ? Io::Lost : Io::Ok; // not there: empty
     }
     size_t o = 0;
     while (o + sizeof(LinkDirEntry) <= resp.size()) {
@@ -106,13 +113,13 @@ bool ListRemote(const Transport& t, const std::string& path,
                        {e.isDir != 0, size}});
         o += e.nameLen;
     }
-    return true;
+    return Io::Ok;
 }
 
-bool ScanRemote(const Transport& t, Folders& out) {
+Io ScanRemote(const Transport& t, Folders& out) {
     std::vector<std::pair<std::string, std::pair<bool, uint64_t>>> top, inner, icons;
-    if (!ListRemote(t, kRemoteRoot, top)) {
-        return false;
+    if (ListRemote(t, kRemoteRoot, top) == Io::Lost) {
+        return Io::Lost;
     }
     for (const auto& [name, info] : top) {
         if (!info.first || !IsFolderName(name)) {
@@ -120,13 +127,13 @@ bool ScanRemote(const Transport& t, Folders& out) {
         }
         Files& files = out[name];
         const std::string dir = std::string(kRemoteRoot) + "/" + name;
-        if (!ListRemote(t, dir, inner)) {
-            return false;
+        if (ListRemote(t, dir, inner) == Io::Lost) {
+            return Io::Lost;
         }
         for (const auto& [fname, finfo] : inner) {
             if (finfo.first && fname == "icons") {
-                if (!ListRemote(t, dir + "/icons", icons)) {
-                    return false;
+                if (ListRemote(t, dir + "/icons", icons) == Io::Lost) {
+                    return Io::Lost;
                 }
                 for (const auto& [iname, iinfo] : icons) {
                     if (!iinfo.first && !Skipped(iname)) {
@@ -138,14 +145,15 @@ bool ScanRemote(const Transport& t, Folders& out) {
             }
         }
     }
-    return true;
+    return Io::Ok;
 }
 
 /// the bytes from `from` to `to` of a file on the 3DS
-bool ReadTail(const Transport& t, const std::string& path, uint64_t from, uint64_t to,
-              std::vector<uint8_t>& data) {
+Io ReadTail(const Transport& t, const std::string& path, uint64_t from, uint64_t to,
+            std::vector<uint8_t>& data, uint16_t& st) {
     data.clear();
     std::vector<uint8_t> in, resp;
+    st = LINK_OK;
     while (from + data.size() < to) {
         LinkReadReq r = {};
         r.offset = from + data.size();
@@ -153,25 +161,34 @@ bool ReadTail(const Transport& t, const std::string& path, uint64_t from, uint64
         in.resize(sizeof(r));
         std::memcpy(in.data(), &r, sizeof(r));
         in.insert(in.end(), path.begin(), path.end());
-        uint16_t st = 0;
-        if (!Call(t, LINK_CMD_READ, in, st, resp) || st != LINK_OK || resp.empty()) {
-            return false;
+        const Io res = Call(t, LINK_CMD_READ, in, st, resp);
+        if (res != Io::Ok) {
+            return res;
+        }
+        if (resp.empty()) {
+            // the end of the file before the size it was listed with: it was written anew
+            // on the 3DS meanwhile
+            return Io::Changed;
         }
         data.insert(data.end(), resp.begin(), resp.end());
     }
-    return true;
+    if (data.size() > to - from) {
+        data.resize(static_cast<size_t>(to - from));
+    }
+    return Io::Ok;
 }
 
-bool ReadRemote(const Transport& t, const std::string& path, uint64_t size,
-                std::vector<uint8_t>& data) {
-    return ReadTail(t, path, 0, size, data);
+Io ReadRemote(const Transport& t, const std::string& path, uint64_t size,
+              std::vector<uint8_t>& data, uint16_t& st) {
+    return ReadTail(t, path, 0, size, data, st);
 }
 
 /// written next to it as "<file>.part" and swapped in: a cut connection leaves the old file
-bool WriteRemote(const Transport& t, const std::string& path, const std::vector<uint8_t>& data) {
+Io WriteRemote(const Transport& t, const std::string& path, const std::vector<uint8_t>& data,
+               uint16_t& st) {
     const std::string part = path + ".part";
     std::vector<uint8_t> in, resp;
-    uint16_t st = 0;
+    st = LINK_OK;
     uint64_t done = 0;
     do {
         const uint32_t n = static_cast<uint32_t>(std::min<uint64_t>(kChunk, data.size() - done));
@@ -183,8 +200,9 @@ bool WriteRemote(const Transport& t, const std::string& path, const std::vector<
         std::memcpy(in.data(), &w, sizeof(w));
         in.insert(in.end(), part.begin(), part.end());
         in.insert(in.end(), data.begin() + done, data.begin() + done + n);
-        if (!Call(t, LINK_CMD_WRITE, in, st, resp) || st != LINK_OK) {
-            return false;
+        const Io r = Call(t, LINK_CMD_WRITE, in, st, resp);
+        if (r != Io::Ok) {
+            return r;
         }
         done += n;
     } while (done < data.size());
@@ -194,15 +212,16 @@ bool WriteRemote(const Transport& t, const std::string& path, const std::vector<
     in.resize(sizeof(sz));
     std::memcpy(in.data(), &sz, sizeof(sz));
     in.insert(in.end(), part.begin(), part.end());
-    if (!Call(t, LINK_CMD_SETSIZE, in, st, resp) || st != LINK_OK) {
-        return false;
+    const Io r = Call(t, LINK_CMD_SETSIZE, in, st, resp);
+    if (r != Io::Ok) {
+        return r;
     }
     const uint16_t from_len = static_cast<uint16_t>(part.size());
     in.resize(2);
     std::memcpy(in.data(), &from_len, 2);
     in.insert(in.end(), part.begin(), part.end());
     in.insert(in.end(), path.begin(), path.end());
-    return Call(t, LINK_CMD_REPLACE, in, st, resp) && st == LINK_OK;
+    return Call(t, LINK_CMD_REPLACE, in, st, resp);
 }
 
 // ------------------------------------------------------------------ this PC
@@ -271,11 +290,80 @@ bool WriteLocal(const fs::path& p, const std::vector<uint8_t>& data, const std::
     return !ec;
 }
 
+// ------------------------------------------------------------------ what each 3DS has
+
+uint64_t Fnv64(const std::vector<uint8_t>& data) {
+    uint64_t h = LINK_FNV64_INIT;
+    for (const uint8_t b : data) {
+        h = (h ^ b) * LINK_FNV64_PRIME;
+    }
+    return h;
+}
+
+/// this PC's own files as last sent to each 3DS: "3ds-<id>" -> file -> size, hash
+using Sent = std::map<std::string, std::map<std::string, std::pair<uint64_t, uint64_t>>>;
+
+Sent LoadSent(const std::string& file) {
+    Sent out;
+    if (file.empty()) {
+        return out;
+    }
+    std::ifstream f(P(file));
+    std::string line;
+    while (std::getline(f, line)) {
+        // console TAB file TAB size TAB hash (hex)
+        const size_t a = line.find('\t');
+        const size_t b = a == std::string::npos ? a : line.find('\t', a + 1);
+        const size_t c = b == std::string::npos ? b : line.find('\t', b + 1);
+        if (c == std::string::npos) {
+            continue; // a broken line: that file just goes again
+        }
+        try {
+            out[line.substr(0, a)][line.substr(a + 1, b - a - 1)] = {
+                std::stoull(line.substr(b + 1, c - b - 1)), std::stoull(line.substr(c + 1), nullptr, 16)};
+        } catch (...) {
+        }
+    }
+    return out;
+}
+
+/// written as "<file>.tmp" and put in place (a crash leaves the old one; a lost note only
+/// means a file goes once more)
+void SaveSent(const std::string& file, const Sent& sent) {
+    if (file.empty()) {
+        return;
+    }
+    std::error_code ec;
+    const fs::path p = P(file);
+    fs::create_directories(p.parent_path(), ec);
+    fs::path tmp = p;
+    tmp += P(".tmp");
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        if (!f) {
+            return;
+        }
+        char hash[20];
+        for (const auto& [console, files] : sent) {
+            for (const auto& [name, info] : files) {
+                std::snprintf(hash, sizeof(hash), "%016llx",
+                              static_cast<unsigned long long>(info.second));
+                f << console << '\t' << name << '\t' << info.first << '\t' << hash << '\n';
+            }
+        }
+        if (!f.flush()) {
+            return;
+        }
+    }
+    fs::rename(tmp, p, ec);
+}
+
 // ------------------------------------------------------------------ the exchange
 
 struct Count {
-    int up = 0, down = 0, failed = 0, removed = 0;
+    int up = 0, down = 0, failed = 0, removed = 0, changed = 0;
     bool stopped = false; // a game started: the rest later
+    bool lost = false;    // the connection is gone (or ending): stopped at once
 };
 
 /// which files of a folder to bring over: missing or of another size; the ones that do not
@@ -293,11 +381,17 @@ std::vector<std::string> ToCopy(const Files& from, const Files& to, bool moved_o
     return out;
 }
 
+std::string IoText(Io r, uint16_t st) {
+    return r == Io::Lost ? std::string("connection gone")
+                         : "status " + std::to_string(st);
+}
+
 void Exchange(const Transport& t, const Config& c, bool copy_all, const std::string& own_3ds,
-              const std::set<std::string>& blocked, Count& n, std::vector<std::string>& log) {
+              const std::set<std::string>& blocked, Sent& sent, bool& sent_changed, Count& n,
+              std::vector<std::string>& log) {
     Folders remote, local;
-    if (!ScanRemote(t, remote)) {
-        n.failed++;
+    if (ScanRemote(t, remote) == Io::Lost) {
+        n.lost = true;
         return;
     }
     ScanLocal(c.root, local);
@@ -310,6 +404,20 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
         names.insert(k);
     }
     std::vector<uint8_t> data;
+    // a failure: in the log with the file and why (the summary alone said nothing)
+    const auto fail = [&](const std::string& what, const std::string& path, Io r, uint16_t st) {
+        if (r == Io::Lost) {
+            n.lost = true;
+            return;
+        }
+        if (r == Io::Changed) {
+            n.changed++;
+            log.push_back("play time: " + path + " changed on the 3DS while it was read - again soon");
+            return;
+        }
+        n.failed++;
+        log.push_back("play time: " + what + " " + path + " failed (" + IoText(r, st) + ")");
+    };
     for (const std::string& f : names) {
         const Files& l = local[f];
         const Files& r = remote[f];
@@ -327,10 +435,18 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
         if (f == own_pc) {
             if (may_up) {
                 up = ToCopy(l, r, false);
-                // the last session grows in place (same size): this PC's files always go
+                // the last session grows in place (same size): this PC's files go whenever
+                // they differ from what this 3DS got last time (size and hash)
+                const auto& mine = sent[own_3ds];
                 for (const auto& [name, size] : l) {
-                    if (name.rfind("icons/", 0) != 0 &&
-                        std::find(up.begin(), up.end(), name) == up.end()) {
+                    if (name.rfind("icons/", 0) == 0 ||
+                        std::find(up.begin(), up.end(), name) != up.end()) {
+                        continue;
+                    }
+                    const auto it = mine.find(f + "/" + name);
+                    if (it == mine.end() || it->second.first != size ||
+                        !ReadLocal(P(c.root) / P(f) / P(name), data) ||
+                        Fnv64(data) != it->second.second) {
                         up.push_back(name);
                     }
                 }
@@ -355,22 +471,46 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 n.stopped = true;
                 break;
             }
-            if (ReadLocal(P(c.root) / P(f) / P(name), data) &&
-                WriteRemote(t, std::string(kRemoteRoot) + "/" + f + "/" + name, data)) {
-                n.up++;
-            } else {
+            const std::string rpath = std::string(kRemoteRoot) + "/" + f + "/" + name;
+            if (!ReadLocal(P(c.root) / P(f) / P(name), data)) {
                 n.failed++;
+                log.push_back("play time: reading " + f + "/" + name + " on this PC failed");
+                continue;
             }
+            uint16_t st = 0;
+            const Io res = WriteRemote(t, rpath, data, st);
+            if (res == Io::Ok) {
+                n.up++;
+                if (f == own_pc) {
+                    sent[own_3ds][f + "/" + name] = {data.size(), Fnv64(data)};
+                    sent_changed = true;
+                }
+            } else {
+                fail("writing", rpath, res, st);
+                if (n.lost) {
+                    return;
+                }
+            }
+        }
+        if (n.stopped) {
+            break;
         }
         // the icon database only changes with its index: the big one (several MB) only
         // when the small one differs
         const bool icons_wanted = std::find(down.begin(), down.end(), "idb.dat") != down.end();
         if (r.count("idbt.dat") && r.count("idb.dat") && (icons_wanted || (f == own_3ds && may_down))) {
             std::vector<uint8_t> local_idbt;
-            const bool same =
-                ReadRemote(t, std::string(kRemoteRoot) + "/" + f + "/idbt.dat", r.at("idbt.dat"), data) &&
-                l.count("idb.dat") && l.at("idb.dat") == r.at("idb.dat") &&
-                ReadLocal(P(c.root) / P(f) / P("idbt.dat"), local_idbt) && local_idbt == data;
+            uint16_t st = 0;
+            const Io res = ReadRemote(t, std::string(kRemoteRoot) + "/" + f + "/idbt.dat",
+                                      r.at("idbt.dat"), data, st);
+            if (res == Io::Lost) {
+                n.lost = true;
+                return;
+            }
+            const bool same = res == Io::Ok && l.count("idb.dat") &&
+                              l.at("idb.dat") == r.at("idb.dat") &&
+                              ReadLocal(P(c.root) / P(f) / P("idbt.dat"), local_idbt) &&
+                              local_idbt == data;
             down.erase(std::remove(down.begin(), down.end(), "idb.dat"), down.end());
             down.erase(std::remove(down.begin(), down.end(), "idbt.dat"), down.end());
             if (!same) {
@@ -391,20 +531,38 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
             if (name == "playhistory.bin" && have != l.end() && have->second >= 16 &&
                 it->second > have->second) {
                 std::vector<uint8_t> old;
-                if (ReadLocal(lpath, old) && old.size() == have->second &&
-                    ReadTail(t, rpath, have->second, it->second, data)) {
-                    old.insert(old.end(), data.begin(), data.end());
-                    if (WriteLocal(lpath, old, c.tag)) {
-                        n.down++;
-                        continue;
+                uint16_t st = 0;
+                if (ReadLocal(lpath, old) && old.size() == have->second) {
+                    const Io res = ReadTail(t, rpath, have->second, it->second, data, st);
+                    if (res == Io::Lost) {
+                        n.lost = true;
+                        return;
+                    }
+                    if (res == Io::Ok) {
+                        old.insert(old.end(), data.begin(), data.end());
+                        if (WriteLocal(lpath, old, c.tag)) {
+                            n.down++;
+                            continue;
+                        }
                     }
                 }
             }
-            if (ReadRemote(t, rpath, it->second, data) && WriteLocal(lpath, data, c.tag)) {
+            uint16_t st = 0;
+            const Io res = ReadRemote(t, rpath, it->second, data, st);
+            if (res != Io::Ok) {
+                fail("reading", rpath, res, st);
+                if (n.lost) {
+                    return;
+                }
+            } else if (WriteLocal(lpath, data, c.tag)) {
                 n.down++;
             } else {
                 n.failed++;
+                log.push_back("play time: writing " + f + "/" + name + " on this PC failed");
             }
+        }
+        if (n.stopped) {
+            break;
         }
         if (!up.empty() || !down.empty()) {
             log.push_back("play time: " + f + ": " + std::to_string(up.size()) + " to the 3DS, " +
@@ -414,7 +572,9 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
     if (n.up > 0) {
         std::vector<uint8_t> resp;
         uint16_t st = 0;
-        Call(t, LINK_CMD_ACTIVITY, {static_cast<uint8_t>(LINK_ACT_DONE)}, st, resp);
+        if (Call(t, LINK_CMD_ACTIVITY, {static_cast<uint8_t>(LINK_ACT_DONE)}, st, resp) == Io::Lost) {
+            n.lost = true;
+        }
     }
 }
 
@@ -425,22 +585,25 @@ uint64_t ConsoleId() {
 }
 
 void Reset() {
+    // (the play time thread is not running now: a new connection starts it)
     g_console = 0;
-    std::scoped_lock lock{g_mutex};
     g_unsupported = false;
     g_dirty = true;
     g_next = 0;
     g_told = -1;
 }
 
+// from the GUI thread: never waits (an exchange may be going on)
 void MarkDirty() {
-    std::scoped_lock lock{g_mutex};
     g_dirty = true;
-    g_next = std::min<int64_t>(g_next, NowMs() + 3000);
+    const int64_t soon = NowMs() + 3000;
+    int64_t next = g_next.load();
+    while (next > soon && !g_next.compare_exchange_weak(next, soon)) {
+    }
 }
 
+// (only one thread calls it: the play time thread of the connection)
 std::vector<std::string> Step(const Transport& t, const Config& c) {
-    std::scoped_lock lock{g_mutex};
     std::vector<std::string> log;
     const int64_t now = NowMs();
     if (g_unsupported || now < g_next || c.pc_id.size() != 16) {
@@ -455,7 +618,8 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
     in.push_back(static_cast<uint8_t>(name.size()));
     in.insert(in.end(), name.begin(), name.end());
     uint16_t st = 0;
-    if (!Call(t, LINK_CMD_ACTIVITY, in, st, resp)) {
+    const Io hello = Call(t, LINK_CMD_ACTIVITY, in, st, resp);
+    if (hello == Io::Lost) {
         g_next = now + 5000;
         return log;
     }
@@ -479,7 +643,10 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
         }
     }
     if (own_3ds.size() == 20 && own_3ds.rfind("3ds-", 0) == 0) {
-        g_console = std::stoull(own_3ds.substr(4), nullptr, 16);
+        try {
+            g_console = std::stoull(own_3ds.substr(4), nullptr, 16);
+        } catch (...) {
+        }
     }
     if (static_cast<int>(state) != g_told) {
         g_told = static_cast<int>(state);
@@ -500,20 +667,40 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
         g_next = now + 5000;
         return log;
     }
-    if (!g_dirty && g_next != 0 && now < g_next) {
-        return log;
-    }
+    // (a change marked from now on counts for the next round)
+    g_dirty = false;
     Count n;
-    Exchange(t, c, (flags & LINK_ACT_COPYALL) != 0, own_3ds, blocked, n, log);
-    if (n.stopped) {
+    Sent sent = LoadSent(c.state_file);
+    bool sent_changed = false;
+    Exchange(t, c, (flags & LINK_ACT_COPYALL) != 0, own_3ds, blocked, sent, sent_changed, n, log);
+    if (sent_changed) {
+        SaveSent(c.state_file, sent); // also after a cut: what went is noted
+    }
+    const int64_t end = NowMs();
+    bool again_soon = true;
+    if (n.lost) {
+        log.push_back("play time: the connection ended - the rest next time");
+        g_next = end + 5000;
+    } else if (n.stopped) {
         log.push_back("play time: a game started - the rest after it");
-        g_next = now + 5000; // waits for the game (busy) and goes on then
+        g_next = end + 5000; // waits for the game (busy) and goes on then
     } else if (n.failed > 0) {
         log.push_back("play time: " + std::to_string(n.failed) + " files failed - again in a moment");
-        g_next = now + 60000;
+        g_next = end + 60000;
+    } else if (n.changed > 0) {
+        g_next = end + 5000; // read again after a new look at the 3DS
     } else {
-        g_dirty = false;
-        g_next = now + kAgainMs;
+        again_soon = false;
+        g_next = end + kAgainMs;
+    }
+    if (again_soon) {
+        g_dirty = true;
+    }
+    if (g_dirty) {
+        // marked while the exchange went on (a game ended): soon
+        int64_t next = g_next.load();
+        while (next > end + 3000 && !g_next.compare_exchange_weak(next, end + 3000)) {
+        }
     }
     if (n.removed > 0) {
         log.push_back("play time: copies of " + std::to_string(n.removed) +
