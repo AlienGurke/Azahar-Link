@@ -98,6 +98,7 @@ public:
     /// `rgb565` gets Width * Height pixels (rows top to bottom; TopWidth * TopHeight with the
     /// top screen) and `seq` is updated.
     /// `frame` (if given) gets the emulated frame the picture shows, `mode` what it holds.
+    /// The picture is swapped into `rgb565` (its old buffer is reused): one reader only.
     bool Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
               u64* frame = nullptr, u32* mode = nullptr);
 
@@ -107,6 +108,8 @@ private:
     std::mutex mutex;
     std::condition_variable cv;
     std::vector<u16> latest;
+    std::vector<u16> spare; // Submit's buffer (renderer thread only)
+    bool latest_fresh = false; // `latest` holds a picture not taken yet
     u64 latest_seq = 0;
     u64 latest_frame = 0;
     u32 latest_mode = 0;

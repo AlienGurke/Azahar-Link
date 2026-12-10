@@ -285,7 +285,9 @@ Layout::FramebufferLayout LinkCapture::MakeLayout(const Layout::FramebufferLayou
 void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, bool bottom_up,
                          u64 frame, u32 mode) {
     const u8* src = static_cast<const u8*>(pixels);
-    std::vector<u16> out(width * height);
+    // (into the spare buffer: no new 750 KB every frame; only this thread uses it)
+    std::vector<u16>& out = spare;
+    out.resize(static_cast<size_t>(width) * height);
     const u32 r_off = bgra ? 2 : 0;
     const u32 b_off = bgra ? 0 : 2;
     for (u32 y = 0; y < height; y++) {
@@ -301,7 +303,8 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
         if (frame < latest_frame && latest_frame - frame < 1000) {
             return; // an older picture than the one handed over already
         }
-        latest = std::move(out);
+        std::swap(latest, out); // the older picture's buffer is the next spare one
+        latest_fresh = true;
         latest_seq++;
         latest_frame = frame;
         latest_mode = mode;
@@ -312,10 +315,14 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
 bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
                        u64* frame, u32* mode) {
     std::unique_lock lock{mutex};
-    if (!cv.wait_for(lock, timeout, [&] { return latest_seq != seq && !latest.empty(); })) {
+    if (!cv.wait_for(lock, timeout, [&] { return latest_seq != seq && latest_fresh; })) {
         return false;
     }
-    rgb565 = latest;
+    // swapped, not copied (the copy held up the renderer's next Submit): `latest` gets the
+    // caller's old buffer, which is never handed out (latest_fresh) - the next Submit
+    // replaces it (one reader: the link's picture thread)
+    std::swap(rgb565, latest);
+    latest_fresh = false;
     seq = latest_seq;
     if (frame) {
         *frame = latest_frame;
