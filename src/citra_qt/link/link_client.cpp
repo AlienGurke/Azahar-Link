@@ -1840,7 +1840,17 @@ void Client::Worker(std::string host) {
         }
         timejump_told = false;
         if (!hello_ok || resp.size() < sizeof(LinkHelloResp)) {
+            // the 3DS took the connection but gave no greeting: noted (it went round and round
+            // here without a trace) and a short pause before the next try
+            static int hello_fails = 0;
+            if (++hello_fails % 20 == 1) {
+                Log(fmt::format("3DS answered but no greeting ({}, {} times so far)",
+                                hello_ok ? "too short" : "no reply", hello_fails));
+            }
             CloseSockets();
+            for (int i = 0; i < 5 && !stop_requested; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
             continue;
         }
         LinkHelloResp hello;
