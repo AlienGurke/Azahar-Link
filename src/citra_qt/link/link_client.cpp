@@ -2259,7 +2259,11 @@ void Client::Worker(std::string host) {
                         }
                     }
                     if (pkt.flags & LINK_INPUT_NEEDKEY) {
-                        h264_key_wanted = true;
+                        // the picture's thread reacts at once (else only with the next
+                        // picture of Azahar, or after up to 30 ms while nothing comes)
+                        if (!h264_key_wanted.exchange(true)) {
+                            VideoCore::GetLinkCapture().Wake();
+                        }
                     }
                 }
             }
@@ -2557,8 +2561,16 @@ void Client::VideoWorker() {
             if (h264_key_wanted.exchange(false) && NowMs() - h264_key_ms >= 70 &&
                 !h264_force_key) {
                 h264_force_key = true;
+                h264_key_why |= kKeyAsked;
                 stats_key_asks++;
                 half_key_asks++;
+            }
+            // the receipts showed a data packet the 3DS could not rebuild, but it did not ask
+            // (its request got lost, or an older 3DS app): a key frame after all
+            if (h264_unrepaired_ms != 0 && NowMs() - h264_unrepaired_ms >= 150 &&
+                !h264_force_key) {
+                h264_force_key = true;
+                h264_key_why |= kKeyReceipts;
             }
             // the colours: once the picture stood still a while, compare what the 3DS shows
             if (calib_state < 2 && calib_tries < 6 && !got_frame && !h264_force_key && !h264_dirty &&
@@ -2575,7 +2587,8 @@ void Client::VideoWorker() {
                 }
                 SendH264(last_frame, last_frame_mode);
             } else if (!last_frame.empty() && h264_force_key) {
-                SendH264(last_frame, last_frame_mode); // a packet got lost while nothing moves: repair it
+                // a key frame is due while nothing moves (asked for, or a packet got lost)
+                SendH264(last_frame, last_frame_mode);
             }
             continue;
         }
@@ -2901,16 +2914,29 @@ void Client::ProcessAcks() {
             for (const uint16_t t : p.tiles) {
                 tile_level[t] = 255;
             }
-            // the 3DS could not repair it: it waits for a key frame - unless one went out
-            // after it already (the test: switching 3D on, the 3DS missed packets while its
-            // decoder started anew, and every one of them asked for a key frame again: 119
-            // in 10 s, 36 % lost). And for a while more repair packets go with every frame.
-            if (p.h264 && !p.parity && static_cast<int32_t>(p.seq - h264_key_seq) >= 0) {
-                h264_force_key = true;
-                h264_boost_until = NowMs() + 20'000;
+            // a data packet not confirmed: the 3DS could not rebuild it from the parity (it
+            // confirms a rebuilt one as if it had arrived) and waits for a key frame - unless
+            // one went out after it already (the test: switching 3D on, the 3DS missed
+            // packets while its decoder started anew, and every one of them asked for a key
+            // frame again: 119 in 10 s, 36 % lost). The 3DS asks for the key frame itself;
+            // the receipts only stand in if it does not (see VideoWorker). And for a while
+            // more repair packets go with every frame. A lost parity packet breaks nothing.
+            if (p.h264 && !p.parity) {
+                stats_lost_data++;
+                if (p.parts != 0) {
+                    stats_lost_pos[std::min(2, p.index * 3 / p.parts)]++;
+                }
+                if (static_cast<int32_t>(p.seq - h264_key_seq) >= 0) {
+                    if (h264_unrepaired_ms == 0) {
+                        h264_unrepaired_ms = NowMs();
+                    }
+                    h264_boost_until = NowMs() + 20'000;
+                    h264_loss_since_key = true;
+                }
+            } else if (p.h264) {
+                stats_lost_parity++;
             }
             if (p.h264) {
-                h264_loss_since_key = true;
                 half_lost++;
             }
             stat_lost++;
@@ -4064,10 +4090,14 @@ void Client::VideoStats(int64_t now) {
         Log(fmt::format("video: {} {:.1f} frames/s, {:.1f} KB per frame, {:.0f} KB/s, {:.1f} % lost{}",
                         h264_capable ? "H.264" : "tiles", stats_frames / secs,
                         stats_bytes / 1024.0 / stats_frames, stats_bytes / 1024.0 / secs, loss,
-                        h264_capable ? fmt::format(", {} key frames ({} asked for by the 3DS), target {} kbit/s, sent at {:.2f} MB/s; "
+                        h264_capable ? fmt::format(", {} key frames (asked for by the 3DS {}, after receipts {}, still picture {}, new encoder {}, other {}), "
+                                                   "lost data packets {} (in the first/middle/last third of their frame {}/{}/{}), lost parity packets {}, "
+                                                   "target {} kbit/s, sent at {:.2f} MB/s; "
                                                    "a frame: picture {:.1f} ms, encoding {:.1f} ms ({:.1f} at most), waiting for the sender {:.1f} ms; "
                                                    "Azahar pictures skipped {}{}",
-                                                   stats_keys, stats_key_asks, h264_bitrate / 1000, h264_pace / 1e6,
+                                                   stats_keys, stats_keys_by[0], stats_keys_by[1], stats_keys_by[2], stats_keys_by[3], stats_keys_by[4],
+                                                   stats_lost_data, stats_lost_pos[0], stats_lost_pos[1], stats_lost_pos[2], stats_lost_parity,
+                                                   h264_bitrate / 1000, h264_pace / 1e6,
                                                    stats_frames ? stats_conv_ms / stats_frames : 0.0,
                                                    stats_frames ? stats_enc_ms / stats_frames : 0.0, stats_enc_max_ms,
                                                    stats_frames ? stats_wait_ms / stats_frames : 0.0, stats_skipped,
@@ -4189,6 +4219,9 @@ void Client::VideoStats(int64_t now) {
     stats_cmp_raw = stats_cmp_lz4 = stats_cmp_zstd1 = stats_cmp_zstd9 = 0;
     stats_skipped = 0;
     stats_frames = stats_bytes = stats_keys = stats_key_asks = stats_received = stats_lost = 0;
+    std::fill(std::begin(stats_keys_by), std::end(stats_keys_by), 0);
+    std::fill(std::begin(stats_lost_pos), std::end(stats_lost_pos), 0);
+    stats_lost_data = stats_lost_parity = 0;
 }
 
 namespace {
@@ -4355,6 +4388,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
             return;
         }
         in_flight.clear();
+        h264_unrepaired_ms = 0; // (the new encoder starts with a key frame anyway)
         {
             std::scoped_lock lock{video_mutex};
             ack_valid = ack_new = false;
@@ -4364,6 +4398,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         }
         h264_dirty = true; // the picture goes anew with the new encoder
         h264_force_key = true;
+        h264_key_why |= kKeyEncoder;
         h264_second_key = true; // the 3DS decoder needs two (see below)
         stat_received = stat_lost = 0;
     }
@@ -4460,6 +4495,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
             return;
         }
         force = true;
+        h264_key_why |= kKeyStill;
     }
     // 30 a second: a new picture only every second frame of Azahar (the one in between
     // is skipped; if nothing follows it, it goes out with the next frame)
@@ -4608,6 +4644,10 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
             sp.h264 = true;
             sp.parity = i >= parts;
             sp.frame_end = video_seq - 1;
+            if (!sp.parity) {
+                sp.index = static_cast<uint16_t>(i);
+                sp.parts = static_cast<uint16_t>(parts);
+            }
             in_flight.push_back(std::move(sp));
         }
         if (key) {
@@ -4622,14 +4662,23 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     stats_bytes += sent_bytes;
     if (key) {
         stats_keys++;
+        const uint32_t why = h264_key_why.exchange(0);
+        stats_keys_by[(why & kKeyAsked)      ? 0
+                      : (why & kKeyReceipts) ? 1
+                      : (why & kKeyStill)    ? 2
+                      : (why & kKeyEncoder)  ? 3
+                                             : 4]++;
         h264_key_ms = NowMs();
         h264_loss_since_key = false;
+        h264_unrepaired_ms = 0; // (losses before this key frame no longer count)
         // the hardware decoder of the 3DS shows everything grey (and later frames broken)
         // if its first key frame is all it got: right after the first one, a second
-        // (Moonlight-N3DS does the same)
+        // (Moonlight-N3DS does the same). After a change of the picture's size the 3DS
+        // starts its decoder anew and does not show the first picture (main.c, mvdResize)
         if (h264_second_key) {
             h264_second_key = false;
             h264_force_key = true;
+            h264_key_why |= kKeyEncoder;
         }
     }
 }

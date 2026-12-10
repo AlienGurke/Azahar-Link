@@ -315,7 +315,11 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
 bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
                        u64* frame, u32* mode) {
     std::unique_lock lock{mutex};
-    if (!cv.wait_for(lock, timeout, [&] { return latest_seq != seq && latest_fresh; })) {
+    const bool fresh = cv.wait_for(lock, timeout, [&] {
+        return (latest_seq != seq && latest_fresh) || wake;
+    }) && latest_seq != seq && latest_fresh;
+    wake = false;
+    if (!fresh) {
         return false;
     }
     // swapped, not copied (the copy held up the renderer's next Submit): `latest` gets the
@@ -331,6 +335,14 @@ bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::millisec
         *mode = latest_mode;
     }
     return true;
+}
+
+void LinkCapture::Wake() {
+    {
+        std::scoped_lock lock{mutex};
+        wake = true;
+    }
+    cv.notify_all();
 }
 
 RendererBase::RendererBase(Core::System& system_, Frontend::EmuWindow& window,

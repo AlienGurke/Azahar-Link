@@ -102,6 +102,10 @@ public:
     bool Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
               u64* frame = nullptr, u32* mode = nullptr);
 
+    /// Any thread: a waiting Take returns at once (false if no new picture came), so the
+    /// client reacts without waiting for the next picture or the timeout.
+    void Wake();
+
 private:
     std::atomic_bool enabled{false};
     std::atomic<u32> mode{0};
@@ -110,6 +114,7 @@ private:
     std::vector<u16> latest;
     std::vector<u16> spare; // Submit's buffer (renderer thread only)
     bool latest_fresh = false; // `latest` holds a picture not taken yet
+    bool wake = false;         // see Wake
     u64 latest_seq = 0;
     u64 latest_frame = 0;
     u32 latest_mode = 0;

@@ -304,6 +304,19 @@ private:
     std::atomic<bool> h264_force_key{false};
     std::atomic<bool> h264_key_wanted{false}; // the 3DS asks for a key frame (input packets)
     int64_t h264_key_ms = 0;        // when the last key frame went out
+    // why key frames went (for the log): the 3DS asked; the receipts showed a data packet it
+    // could not rebuild and it did not ask; the picture stood still after a loss; a new
+    // encoder (and the second key frame after it); anything else
+    static constexpr uint32_t kKeyAsked = 1, kKeyReceipts = 2, kKeyStill = 4, kKeyEncoder = 8;
+    std::atomic<uint32_t> h264_key_why{0};
+    uint64_t stats_keys_by[5] = {}; // asked, receipts, still picture, new encoder, other
+    // when the receipts first showed a data packet the 3DS could not rebuild since the last
+    // key frame (0: none). The 3DS asks for a key frame itself (LINK_INPUT_NEEDKEY in every
+    // input packet until one came): the receipts only stand in if no request came in 150 ms
+    int64_t h264_unrepaired_ms = 0;
+    // H.264 packets lost (10 s): data (by where in its frame: first, middle, last third) and
+    // parity (losing parity breaks nothing)
+    uint64_t stats_lost_data = 0, stats_lost_parity = 0, stats_lost_pos[3] = {};
     // R, G, B -> Y, U, V for the encoder: BT.601 TV range (Y 16..235, U/V 16..240) - the
     // 3DS decoder turns it back with 1.164 (Y - 16) + 1.596 (V - 128) ... (measured: with
     // full range everything came out ~16 % brighter, the light parts cut off)
@@ -379,7 +392,7 @@ private:
     bool h264_settled = true;       // a key frame went out since it stands still
     int h264_bitrate = 8'000'000;
     double h264_pace = 3.0e6;       // bytes a second a frame goes out at (see SendH264)
-    bool h264_loss_since_key = true; // a packet got lost since the last key frame
+    bool h264_loss_since_key = true; // a data packet the 3DS could not rebuild since the last key frame
     bool h264_second_key = false;    // send one more key frame right after the first
     // a picture came that the encoder has not turned into a frame yet (also after a frame
     // the encoder skipped: it goes again, else the 3DS kept the older picture)
@@ -496,6 +509,7 @@ private:
         bool parity = false; // H.264 repair packet: losing it breaks nothing
         bool fec = false;    // tiles with parity after the frame (may still be rebuilt)
         uint32_t frame_end = 0; // H.264: seq of the frame's last packet (parity included)
+        uint16_t index = 0, parts = 0; // H.264 data packet: its place in the frame, of how many
     };
     std::deque<SentPacket> in_flight;
     uint32_t video_frame_id = 0;
