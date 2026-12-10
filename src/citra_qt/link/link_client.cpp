@@ -2296,7 +2296,7 @@ void Client::Worker(std::string host) {
                                  }
                                  // 8 s: a 3DS that stopped answering is let go of soon (the
                                  // main loop cannot ask for events meanwhile)
-                                 return Raw(cmd, in, st, out, 8000);
+                                 return Raw(cmd, in, st, out, 20000);
                              },
                              cfg)) {
                         Log(line);
