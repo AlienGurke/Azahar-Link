@@ -94,11 +94,12 @@ int CodedHeight(uint32_t mode) {
 constexpr int kH264MinRate = 1'000'000;
 constexpr int kH264StartRate = 2'500'000;
 constexpr int kH264TopMax[3] = {4'000'000, 3'000'000, 2'000'000};
-int H264RateMax(uint32_t mode, int profile) {
-    if (mode & CaptureMode::ModeTop) {
-        return kH264TopMax[std::clamp(profile, 0, 2)];
-    }
-    return profile == 2 ? 2'000'000 : 3'000'000;
+// The values are for up to 30 frames a second; above that the same bits per frame (a 60 fps
+// game keeps the picture quality it had before)
+int H264RateMax(uint32_t mode, int profile, int fps) {
+    const int base = (mode & CaptureMode::ModeTop) ? kH264TopMax[std::clamp(profile, 0, 2)]
+                                                   : (profile == 2 ? 2'000'000 : 3'000'000);
+    return fps > 30 ? base / 30 * fps : base;
 }
 constexpr int kTilesX = kWidth / 8;
 constexpr int kTiles = kTilesX * (kHeight / 8);
@@ -4404,7 +4405,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     if (video_resync.exchange(false) || !h264.IsOpen()) {
         h264_mode = mode;
         h264_profile = profile;
-        h264_bitrate = std::clamp(h264_bitrate, kH264MinRate, H264RateMax(mode, profile));
+        h264_bitrate = std::clamp(h264_bitrate, kH264MinRate, H264RateMax(mode, profile, h264_fps));
         // (opened for 60 a second as ever - the SPS stays the same -, then set to the frames
         // a second it really gets, see below)
         const bool was_open = h264.IsOpen();
@@ -4483,7 +4484,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
             rate += std::max(50'000, rate / 20);
             stats_rate_ups++;
         }
-        rate = std::clamp(rate, kH264MinRate, H264RateMax(h264_mode, h264_profile));
+        rate = std::clamp(rate, kH264MinRate, H264RateMax(h264_mode, h264_profile, h264_fps));
         if (rate != h264_bitrate) {
             h264_bitrate = rate;
             h264.SetBitrate(rate);
@@ -4569,8 +4570,15 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
             want = std::min(want, 30);
         }
         if (want != h264_fps && (h264_fps_ms == 0 || rate_now - h264_fps_ms >= 1000)) {
+            // the data rate goes along: the same bits per frame as before the change
+            const int rate = std::clamp(static_cast<int>(static_cast<int64_t>(h264_bitrate) * want / h264_fps),
+                                        kH264MinRate, H264RateMax(h264_mode, h264_profile, want));
             h264_fps = want;
             h264.SetFrameRate(want);
+            if (rate != h264_bitrate) {
+                h264_bitrate = rate;
+                h264.SetBitrate(rate);
+            }
             h264_fps_ms = rate_now;
         } else if (h264_fps_ms == 0) {
             h264.SetFrameRate(h264_fps);
