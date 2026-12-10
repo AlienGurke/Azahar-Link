@@ -136,6 +136,14 @@ private:
     std::vector<SaveBackup> bak_entries;
     u64 bak_program_id = 0, bak_extdata_id = 0;
     std::atomic<bool> restoring{false};
+    // background jobs that use this object (backup list, restore): joined before it goes
+    struct Worker {
+        std::thread thread;
+        std::shared_ptr<std::atomic<bool>> done;
+    };
+    std::vector<Worker> workers;
+    void StartWorker(std::function<void()> job);
+    void ReapWorkers(); // the finished ones (GUI thread)
     // messages are shown one after the other, each for a few seconds
     QStringList queued;
     qint64 shown_until = 0;

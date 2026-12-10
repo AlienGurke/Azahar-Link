@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <system_error>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -523,6 +524,10 @@ bool WriteDifferences(Client& client, const LinkArchiveReq& archive, const Tree&
 
 } // namespace
 
+bool SaveWriteProtected(u64 program_id) {
+    return program_id == 0x0004000000185A00ULL;
+}
+
 u64 SaveFingerprint(u64 program_id, u64 extdata_id) {
     const u32 high = static_cast<u32>(program_id >> 32);
     const u32 low = static_cast<u32>(program_id & 0xFFFFFFFF);
@@ -578,6 +583,11 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
             Log(fmt::format("write: result {} - {}", static_cast<int>(r.outcome), r.message));
         }
     } log_result{result};
+    if (SaveWriteProtected(program_id)) {
+        result.outcome = SaveExportResult::Outcome::Protected;
+        result.message = Text("write_protected");
+        return result;
+    }
 
     // what the 3DS had when it was loaded (the cache), and what Azahar has now
     const fs::path cache = U8(LinkDir("Sync") + tid);
@@ -596,9 +606,30 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
                        high, low));
     const fs::path ext_dir =
         U8(fmt::format("{}Nintendo 3DS/{}/{}/extdata/00000000/{:08x}", sdmc, kId, kId, ext_id));
+    // Azahar's save as it is now. While playing the game may save in the middle of reading
+    // it (a mix of old and new files would go to the 3DS): read again until the files stayed
+    // the same from before to after reading
     Tree pc_save, pc_ext;
-    if (!LoadFolder(save_dir, pc_save) || (has_ext && !LoadFolder(ext_dir / "user", pc_ext))) {
-        result.message = Format(Text("save_write_failed"), FromPath(save_dir));
+    bool stable = false;
+    for (int attempt = 0; attempt < 4 && !stable; attempt++) {
+        if (attempt > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(750));
+        }
+        pc_save = Tree{};
+        pc_ext = Tree{};
+        const u64 before = SaveFingerprint(program_id, extdata_id);
+        if (!LoadFolder(save_dir, pc_save) || (has_ext && !LoadFolder(ext_dir / "user", pc_ext))) {
+            if (SaveFingerprint(program_id, extdata_id) != before) {
+                continue; // (a file went away while it was read: the game saves)
+            }
+            result.message = Format(Text("save_write_failed"), FromPath(save_dir));
+            return result;
+        }
+        stable = SaveFingerprint(program_id, extdata_id) == before;
+    }
+    if (!stable) {
+        result.outcome = SaveExportResult::Outcome::Changing;
+        result.message = Text("write_changing");
         return result;
     }
     const bool save_changed = !SameListing(ListingOf(pc_save), ListingOf(base_save));
@@ -671,36 +702,59 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         }
     }
 
-    // --- 4. extdata (no commit there: written, then checked) ---
-    if (ext_changed) {
-        if (!WriteDifferences(client, ext_ar, pc_ext, now_ext, error, progress,
-                              Text("write_writing"))) {
-            result.message = error;
-            return result;
-        }
-        Listing check;
-        if (!List3DS(client, ext_ar, check, error) || !SameListing(check, ListingOf(pc_ext))) {
-            result.message = error.empty() ? Text("write_verify_failed") : error;
-            return result;
-        }
-        client.ArcSimple(LINK_CMD_ARCCOMMIT, ext_ar, "", status); // closes it
-    }
-
-    // --- 5. the cache is now what the 3DS has ---
-    std::error_code ec;
-    for (const auto& [tree, name, ok] : {std::tuple{&pc_save, "save", true},
-                                         std::tuple{&pc_ext, "extdata", has_ext}}) {
-        if (!ok) {
-            continue;
-        }
+    // the cache is what the 3DS has: each part right after it was written (the save at once,
+    // so a failure with the extdata below does not leave a cache that no longer matches the
+    // 3DS's save - every later write would end in "changed on the 3DS")
+    bool cache_ok = true;
+    const auto update_cache = [&](const Tree& tree, const char* name) {
+        std::error_code ec;
         const fs::path dst = cache / name;
         fs::path tmp = dst;
         tmp += U8(".new");
         fs::remove_all(tmp, ec);
-        if (!WriteTree(*tree, tmp) || !SwapIn(tmp, dst)) {
+        if (!WriteTree(tree, tmp) || !SwapIn(tmp, dst)) {
             fs::remove_all(tmp, ec);
             fs::remove_all(cache, ec); // never keep a cache that may not match
-            break;
+            cache_ok = false;
+        }
+    };
+    if (save_changed) {
+        update_cache(pc_save, "save");
+    }
+
+    // --- 4. extdata (no commit there: written, then checked) ---
+    if (ext_changed) {
+        Listing check;
+        const bool written = WriteDifferences(client, ext_ar, pc_ext, now_ext, error, progress,
+                                              Text("write_writing"));
+        const bool checked = written && List3DS(client, ext_ar, check, error) &&
+                             SameListing(check, ListingOf(pc_ext));
+        if (!checked) {
+            const std::string why =
+                error.empty() ? Text("write_verify_failed") : error;
+            // what the 3DS has now: all of it (only the check failed), nothing of it, or a mix
+            Listing now;
+            std::string error2;
+            const bool listed = List3DS(client, ext_ar, now, error2);
+            client.ArcSimple(LINK_CMD_ARCCOMMIT, ext_ar, "", status); // closes it
+            if (!listed || !SameListing(now, ListingOf(pc_ext))) {
+                if (!listed || !SameListing(now, ListingOf(base_ext))) {
+                    // a mix: the cache stays as it was, so nothing more is written until the
+                    // save is loaded from the 3DS again; the 3DS state before is in the backup
+                    Log("write: extdata on the 3DS only partly written - " + why);
+                }
+                result.outcome = SaveExportResult::Outcome::Failed;
+                result.message = Format(save_changed ? Text("write_ext_failed_save_ok")
+                                                     : Text("write_ext_failed"),
+                                        why, make_backup ? FromPath(backup) : std::string("-"));
+                return result;
+            }
+            Log("write: extdata check failed at first, but the 3DS has all of it - " + why);
+        } else {
+            client.ArcSimple(LINK_CMD_ARCCOMMIT, ext_ar, "", status); // closes it
+        }
+        if (cache_ok) {
+            update_cache(pc_ext, "extdata");
         }
     }
     PruneBackups(title_backups);
@@ -1201,6 +1255,9 @@ std::string RestoreBackup(u64 program_id, u64 extdata_id, const SaveBackup& back
     const u32 low = static_cast<u32>(program_id & 0xFFFFFFFF);
     const u32 ext_id = extdata_id != 0 ? static_cast<u32>(extdata_id) : low >> 8;
     Log(fmt::format("restore: {:016X} from {}", program_id, backup.save_dir));
+    if (SaveWriteProtected(program_id)) {
+        return Text("write_protected"); // (it would end on the 3DS)
+    }
     Tree save, ext;
     if (!LoadFolder(U8(backup.save_dir), save) || save.files.empty() ||
         (!backup.ext_dir.empty() && !LoadFolder(U8(backup.ext_dir), ext))) {

@@ -555,8 +555,36 @@ LinkUi::~LinkUi() {
     if (live_thread.joinable()) {
         live_thread.join();
     }
+    // a restore under way finishes (a save half put in place is worse than a slow exit)
+    for (Worker& w : workers) {
+        if (w.thread.joinable()) {
+            w.thread.join();
+        }
+    }
+    workers.clear();
     // before the renderer and the HID service go away
     Get().Disconnect();
+}
+
+void LinkUi::StartWorker(std::function<void()> job) {
+    ReapWorkers();
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    std::thread t([job = std::move(job), done] {
+        job();
+        *done = true;
+    });
+    workers.push_back(Worker{std::move(t), std::move(done)});
+}
+
+void LinkUi::ReapWorkers() {
+    for (auto it = workers.begin(); it != workers.end();) {
+        if (*it->done) {
+            it->thread.join();
+            it = workers.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 int LinkUi::save_mode = 0;
@@ -643,8 +671,14 @@ void LinkUi::AfterShutdown(QWidget* parent) {
             instance->ShowNote(message);
         }
         break;
+    case SaveExportResult::Outcome::Protected:
+        if (instance) {
+            instance->ShowNote(message);
+        }
+        break;
     case SaveExportResult::Outcome::NoBaseline:
     case SaveExportResult::Outcome::Conflict:
+    case SaveExportResult::Outcome::Changing:
         QMessageBox::warning(parent, Q("write_title"), message);
         break;
     case SaveExportResult::Outcome::Failed:
@@ -656,6 +690,12 @@ void LinkUi::AfterShutdown(QWidget* parent) {
 }
 
 bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
+    if (instance && instance->restoring) {
+        // a backup is being put back (asked for on the 3DS): the game would take its save in
+        // the middle of it
+        QMessageBox::information(parent, Q("save_progress_title"), Q("restore_busy"));
+        return false;
+    }
     if (Get().GetState() != State::Connected || save_mode == 2) {
         return true;
     }
@@ -1185,6 +1225,12 @@ void LinkUi::LiveWrite() {
             if (NoteShown(Note::Save)) {
                 ShowNote(Q("live_done"));
             }
+        } else if (r.outcome == SaveExportResult::Outcome::Changing) {
+            // the game saved while it was read: again once it is quiet (nothing written)
+            live_changed_at = QDateTime::currentMSecsSinceEpoch();
+        } else if (r.outcome == SaveExportResult::Outcome::Protected) {
+            live_ok = false; // never for this game (said once)
+            queued.append(QString::fromStdString(r.message));
         } else if (r.outcome != SaveExportResult::Outcome::NothingToDo) {
             live_ok = false; // nothing more while playing; the end of the game asks again
             queued.append(Q("live_stopped").replace(QStringLiteral("%1"),
@@ -1251,7 +1297,7 @@ void LinkUi::HandleRemote() {
     std::string bak_path;
     if (client.TakeBackupListRequest(bak_path)) {
         // the backups of a game in the 3DS list: sent from a worker
-        std::thread([this, bak_path] {
+        StartWorker([this, bak_path] {
             u64 pid = 0, ext = 0;
             const auto loader = Loader::GetLoader(bak_path);
             if (!loader || loader->ReadProgramId(pid) != Loader::ResultStatus::Success) {
@@ -1280,7 +1326,7 @@ void LinkUi::HandleRemote() {
                 text += "\n" + b.label;
             }
             Get().SendBackupList(token, text);
-        }).detach();
+        });
     }
     int bak_index = 0;
     uint32_t bak_tok = 0;
@@ -1302,7 +1348,7 @@ void LinkUi::HandleRemote() {
             window->statusBar()->showMessage(QString::fromStdString(why), 7000);
         } else {
             restoring = true;
-            std::thread([this, entry, pid, ext] {
+            StartWorker([this, entry, pid, ext] {
                 const std::string err = RestoreBackup(pid, ext, entry, [](const std::string&) {});
                 Client& c = Get();
                 if (err.empty()) {
@@ -1313,7 +1359,7 @@ void LinkUi::HandleRemote() {
                     c.NotifyUser(Text("restore_failed") + ": " + err);
                 }
                 restoring = false;
-            }).detach();
+            });
         }
     }
     std::string path;
@@ -1417,6 +1463,7 @@ void LinkUi::TakeScreenshot(int mode) {
 
 void LinkUi::Poll() {
     Client& client = Get();
+    ReapWorkers();
     HandleRemote();
     LiveWrite();
 

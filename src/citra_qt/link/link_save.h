@@ -60,7 +60,10 @@ struct SaveExportResult {
         NothingToDo, // Azahar's save is what the 3DS has
         NoBaseline,  // the save was not loaded from the 3DS: nothing to compare with
         Conflict,    // the save on the 3DS changed since it was loaded: nothing written
-        Failed,      // something went wrong: the 3DS keeps its save as it was
+        Failed,      // something went wrong (see the message for what the 3DS has now)
+        Changing,    // Azahar's save changed while it was read (the game saves): nothing
+                     // written, try again in a moment
+        Protected,   // this title's save is never written to the 3DS: nothing written
     };
     Outcome outcome = Outcome::Failed;
     std::string message;
@@ -76,6 +79,10 @@ struct SaveExportResult {
 SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
                                  const std::function<void(const std::string&)>& progress,
                                  bool make_backup = true);
+
+/// The save of this title is never written to the 3DS (write back, live writes, restored
+/// backups): only loaded from it.
+bool SaveWriteProtected(u64 program_id);
 
 /// Changes whenever a file of Azahar's copy of the save or extdata changes (names, sizes,
 /// times): to notice that the game saved.
