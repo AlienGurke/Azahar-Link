@@ -214,10 +214,12 @@ public:
     }
     /// Title ids installed on the SD card and on the game card.
     bool Titles(std::vector<uint64_t>& sd, std::vector<uint64_t>& card, uint16_t& status);
-    /// any request (the play time exchange uses the SD card commands)
+    /// any request (the play time exchange uses the SD card commands); timeout_ms: how long
+    /// to wait for the answer (0: as for that command)
     bool Raw(uint16_t cmd, const std::vector<uint8_t>& in, uint16_t& status,
-             std::vector<uint8_t>& out) {
-        return Request(cmd, in.data(), static_cast<uint32_t>(in.size()), status, &out);
+             std::vector<uint8_t>& out, int timeout_ms = 0) {
+        return Request(cmd, in.data(), static_cast<uint32_t>(in.size()), status, &out,
+                       timeout_ms);
     }
 
     /// The user turned the picture on the 3DS off (setting in the 3DS app).
@@ -229,11 +231,13 @@ private:
     void Worker(std::string host);
     void VideoWorker();
     bool Request(uint16_t cmd, const void* payload, uint32_t len, uint16_t& status,
-                 std::vector<uint8_t>* out = nullptr);
+                 std::vector<uint8_t>* out = nullptr, int timeout_ms = 0);
     int TryRequest(uint16_t cmd, const void* payload, uint32_t len, uint16_t& status,
                    std::vector<uint8_t>* out = nullptr);
     bool RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint16_t& status,
-                       std::vector<uint8_t>* out);
+                       std::vector<uint8_t>* out, int timeout_ms = 0);
+    /// a write to a save the 3DS must never get (see link_client.cpp): refused here
+    static bool WriteForbidden(uint16_t cmd, const LinkArchiveReq& archive);
     int PollEvents();
     void PushMessage(const std::string& msg, Note kind = Note::Always);
     std::atomic<bool> resume_wanted{false};
@@ -242,9 +246,12 @@ private:
     std::atomic<int64_t> time_jump{0};         // seconds (LinkOptionsExt)
     bool timejump_told = false;                // "time jump active on the 3DS" said once
     std::vector<uint8_t> OptionsPayload() const;
-    void SendOptionsLater();
+    std::atomic<bool> options_dirty{false}; // options or time jump changed: the worker sends them
     std::atomic<uint32_t> connection_count{0};
     void CloseSockets();
+    /// Ends the TCP connection at once (a request waiting for an answer returns): from any
+    /// thread, without req_mutex. The socket itself is closed in CloseSockets.
+    void ShutdownTcp();
     void UpdateCapture();
 
     // video
@@ -374,7 +381,9 @@ private:
     double h264_pace = 3.0e6;       // bytes a second a frame goes out at (see SendH264)
     bool h264_loss_since_key = true; // a packet got lost since the last key frame
     bool h264_second_key = false;    // send one more key frame right after the first
-    std::vector<uint16_t> h264_last;
+    // a picture came that the encoder has not turned into a frame yet (also after a frame
+    // the encoder skipped: it goes again, else the 3DS kept the older picture)
+    bool h264_dirty = true;
     std::vector<uint8_t> h264_yuv, h264_out;
     // statistics for the log (every 10 s)
     int64_t stats_since = 0;
@@ -445,12 +454,27 @@ private:
     // ZL + ZR on the 3DS: Azahar's turbo while held (LINK_INPUT_FASTFWD); what it changed, so it
     // is undone exactly (the turbo hotkey of Azahar itself stays as it was)
     void SetLinkTurbo(bool on, bool mute);
+    /// from any thread: what the turbo should be (applied on the GUI thread, like Azahar's
+    /// own turbo hotkey)
+    void WantLinkTurbo(bool on, bool mute);
+    std::atomic<int> turbo_want{0}; // bit 0 on, bit 1 muted
     std::mutex turbo_mutex;
     bool link_turbo = false, turbo_was_on = false, turbo_muted = false;
     std::atomic<int> slider{0};           // the 3D slider of the 3DS, 0-255
     bool stereo_on = false;               // ... is up (with hysteresis, see VideoWorker)
     int64_t stereo_since_ms = 0;
     std::atomic<bool> video_resync{true}; // resend everything (new connection)
+    /// What the 3DS of a new connection can do (LINK_CMD_VIDEOCAPS): written by the
+    /// connection thread under video_mutex, taken over by the picture's thread before it
+    /// sends anything to that connection (its own fields are only touched by it).
+    struct VideoCaps {
+        bool tile_rs = false, tile_ts = false, tile_lz4 = false, tile_lz4x = false;
+        bool top_ok = false, tile_top = false, tile_bc1 = false;
+        bool h264_supported = false, h264_rs = false;
+    };
+    VideoCaps caps_pending;   // (video_mutex)
+    bool caps_new = false;    // (video_mutex)
+    void TakeCaps();          // picture's thread
 
     // video: what the 3DS should show
     std::mutex video_mutex; // guards the receipts below
@@ -492,6 +516,11 @@ private:
     std::mutex req_mutex; // serialises requests
     std::mutex udp_mutex; // keeps udp_sock alive for the video sender
     intptr_t tcp_sock = -1;
+    std::mutex sock_mutex;                 // keeps the socket alive for ShutdownTcp
+    std::atomic<intptr_t> tcp_live{-1};    // (sock_mutex) tcp_sock for ShutdownTcp
+    std::atomic<bool> tcp_dead{false};     // the connection broke (the socket waits for CloseSockets)
+    std::atomic<int64_t> last_reply_ms{0}; // the 3DS last answered a request
+    std::atomic<int64_t> last_input_at{0}; // ... last sent an input packet
     intptr_t udp_sock = -1;
     uint32_t seq = 1;
 };

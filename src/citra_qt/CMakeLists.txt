@@ -346,6 +346,7 @@ target_link_libraries(citra_qt PRIVATE nihstro-headers Qt6::Multimedia Qt6::Conc
 target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
 if (WIN32)
     target_link_libraries(citra_qt PRIVATE qwave) # 3DS Link: WiFi priority classes
+    target_link_libraries(citra_qt PRIVATE winmm) # 3DS Link: 1 ms timer steps for the picture pacing
 endif()
 if (WIN32)
     target_link_libraries(citra_qt PRIVATE ws2_32)

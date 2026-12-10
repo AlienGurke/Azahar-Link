@@ -13,6 +13,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <qos2.h>
+#include <timeapi.h>
 typedef SOCKET sock_t;
 #define closesock closesocket
 #else
@@ -41,8 +42,10 @@ typedef int sock_t;
 #include <map>
 #include <span>
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
+#include <QMetaObject>
 #include <fmt/format.h>
 
 #include "citra_qt/link/link_activity.h"
@@ -786,6 +789,7 @@ std::string Text(const char* key) {
 
 Client::Client() {
     NetInit();
+    linkGfInit(); // the Reed-Solomon tables, before any thread uses them
 }
 
 Client::~Client() {
@@ -811,6 +815,7 @@ void Client::Connect(const std::string& host) {
 
 void Client::Disconnect() {
     stop_requested = true;
+    ShutdownTcp(); // a request waiting for the 3DS returns at once
     if (thread.joinable()) {
         thread.join();
     }
@@ -852,13 +857,51 @@ void Client::SetLinkTurbo(bool on, bool mute) {
     Log(on ? "3DS: ZL + ZR - turbo" : "3DS: turbo off");
 }
 
+// The turbo settings are Azahar's (its hotkey changes them on the GUI thread): the wish goes
+// there, the input thread never writes them itself
+void Client::WantLinkTurbo(bool on, bool mute) {
+    const int want = (on ? 1 : 0) | (mute ? 2 : 0);
+    if (turbo_want.exchange(want) == want) {
+        return;
+    }
+    QCoreApplication* app = QCoreApplication::instance();
+    if (!app) {
+        SetLinkTurbo(on, mute);
+        return;
+    }
+    QMetaObject::invokeMethod(
+        app,
+        [this] {
+            const int w = turbo_want.load();
+            SetLinkTurbo((w & 1) != 0, (w & 2) != 0);
+        },
+        Qt::QueuedConnection);
+}
+
+void Client::ShutdownTcp() {
+    std::scoped_lock lock{sock_mutex};
+    const intptr_t s = tcp_live.load();
+    if (s != -1) {
+        shutdown(static_cast<sock_t>(s),
+#ifdef _WIN32
+                 SD_BOTH
+#else
+                 SHUT_RDWR
+#endif
+        );
+    }
+}
+
 void Client::CloseSockets() {
-    SetLinkTurbo(false, false); // (the connection ends while ZL + ZR are held)
+    WantLinkTurbo(false, false); // (the connection ends while ZL + ZR are held)
     std::scoped_lock lock{req_mutex, udp_mutex};
     if (tcp_sock != -1) {
+        std::scoped_lock slock{sock_mutex};
         closesock(static_cast<sock_t>(tcp_sock));
         tcp_sock = -1;
+        tcp_live = -1;
     }
+    tcp_dead = false;
     if (udp_sock != -1) {
         closesock(static_cast<sock_t>(udp_sock));
         udp_sock = -1;
@@ -930,29 +973,19 @@ std::vector<uint8_t> Client::OptionsPayload() const {
     return p;
 }
 
-void Client::SendOptionsLater() {
-    if (state.load() == State::Connected) {
-        // from a worker: a request may wait for the connection
-        std::thread([this] {
-            const std::vector<uint8_t> p = OptionsPayload();
-            uint16_t st = 0;
-            TryRequest(LINK_CMD_OPTIONS, p.data(), static_cast<uint32_t>(p.size()), st);
-        }).detach();
-    }
-}
-
+// (the connection thread sends them, again and again until the connection is free)
 void Client::SetOptions(uint32_t opts) {
     if (options.exchange(opts) == opts) {
         return;
     }
-    SendOptionsLater();
+    options_dirty = true;
 }
 
 void Client::SetTimeJump(int64_t seconds) {
     if (time_jump.exchange(seconds) == seconds) {
         return;
     }
-    SendOptionsLater();
+    options_dirty = true;
 }
 
 void Client::PushMessage(const std::string& msg, Note kind) {
@@ -1133,13 +1166,13 @@ void Client::UpdateCapture() {
 }
 
 bool Client::Request(uint16_t cmd, const void* payload, uint32_t len, uint16_t& status,
-                     std::vector<uint8_t>* out) {
+                     std::vector<uint8_t>* out, int timeout_ms) {
     std::scoped_lock lock{req_mutex};
     // saves and games going over the WiFi make picture packets get lost more often
     if (cmd != LINK_CMD_POLLEVENT && cmd != LINK_CMD_PING) {
         busy_ms = NowMs();
     }
-    const bool ok = RequestLocked(cmd, payload, len, status, out);
+    const bool ok = RequestLocked(cmd, payload, len, status, out, timeout_ms);
     if (cmd != LINK_CMD_POLLEVENT && cmd != LINK_CMD_PING) {
         busy_ms = NowMs();
     }
@@ -1156,8 +1189,8 @@ int Client::TryRequest(uint16_t cmd, const void* payload, uint32_t len, uint16_t
 }
 
 bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint16_t& status,
-                           std::vector<uint8_t>* out) {
-    if (tcp_sock == -1) {
+                           std::vector<uint8_t>* out, int timeout_ms) {
+    if (tcp_sock == -1 || tcp_dead) {
         return false;
     }
     const sock_t s = static_cast<sock_t>(tcp_sock);
@@ -1171,14 +1204,20 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
     if (ok) {
         LinkHeader r = {};
         // asking for events is answered at once: a silent 3DS (closed, asleep,
-        // out of reach) is noticed after 4 s, so reconnecting starts right away
-        const int wait = (cmd == LINK_CMD_POLLEVENT || cmd == LINK_CMD_PING) ? 4000 : 30000;
+        // out of reach) is noticed after 4 s, so reconnecting starts right away. The
+        // greeting too (3 s): a port that takes the connection but never greets (still held
+        // by the app's last run, or the 3DS has no free slot) must not cost 30 s a try
+        const int wait = timeout_ms > 0                                          ? timeout_ms
+                         : (cmd == LINK_CMD_POLLEVENT || cmd == LINK_CMD_PING) ? 4000
+                         : cmd == LINK_CMD_HELLO                                ? 3000
+                                                                                 : 30000;
         ok = RecvAll(s, &r, sizeof(r), wait) && r.magic == LINK_MAGIC && r.seq == h.seq &&
              r.cmd == (cmd | LINK_RESP) && r.len <= LINK_MAX_PAYLOAD;
         if (ok) {
             std::vector<uint8_t> tmp(r.len);
-            ok = r.len == 0 || RecvAll(s, tmp.data(), r.len);
+            ok = r.len == 0 || RecvAll(s, tmp.data(), r.len, std::min(wait, 10000));
             if (ok) {
+                last_reply_ms = NowMs();
                 status = r.status;
                 if (out) {
                     out->swap(tmp);
@@ -1187,10 +1226,30 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
             }
         }
     }
-    // the connection is broken; the worker notices and reports it
-    closesock(s);
-    tcp_sock = -1;
+    // the connection is broken; the worker notices and reports it. The socket stays open
+    // until CloseSockets (ShutdownTcp may use it meanwhile from another thread)
+    shutdown(s,
+#ifdef _WIN32
+             SD_BOTH
+#else
+             SHUT_RDWR
+#endif
+    );
+    tcp_dead = true;
     return false;
+}
+
+// The save of this title is never written on the 3DS from here (not by a write back, a
+// restored backup or anything else): only reading it is allowed.
+bool Client::WriteForbidden(uint16_t cmd, const LinkArchiveReq& archive) {
+    constexpr uint32_t kProtectedLow = 0x00185A00, kProtectedHigh = 0x00040000;
+    if (archive.archive != LINK_ARCHIVE_USER_SAVEDATA || archive.lowId != kProtectedLow ||
+        archive.highId != kProtectedHigh) {
+        return false;
+    }
+    // ARCCOMMIT with offset 1 throws changes away: harmless
+    return cmd == LINK_CMD_ARCWRITE || cmd == LINK_CMD_ARCDELETE || cmd == LINK_CMD_ARCMKDIR ||
+           (cmd == LINK_CMD_ARCCOMMIT && archive.offset != 1);
 }
 
 int Client::PollEvents() {
@@ -1436,6 +1495,12 @@ bool TakeChunk(const std::vector<uint8_t>& part, std::vector<uint8_t>& data, uin
 
 bool Client::ArcWrite(const LinkArchiveReq& archive, const std::string& path,
                       const std::vector<uint8_t>& data, bool create, uint16_t& status) {
+    if (WriteForbidden(LINK_CMD_ARCWRITE, archive)) {
+        Log("save: write to the protected save refused (" + path + ")");
+        last_arc_result = 0;
+        status = LINK_ERR_DENIED;
+        return true;
+    }
     size_t pos = 0;
     do {
         const size_t len = std::min<size_t>(data.size() - pos, LINK_ARCZ_MAX_CHUNK);
@@ -1467,6 +1532,12 @@ bool Client::ArcWrite(const LinkArchiveReq& archive, const std::string& path,
 
 bool Client::ArcSimple(uint16_t cmd, const LinkArchiveReq& archive, const std::string& path,
                        uint16_t& status) {
+    if (WriteForbidden(cmd, archive)) {
+        Log("save: change of the protected save refused (" + path + ")");
+        last_arc_result = 0;
+        status = LINK_ERR_DENIED;
+        return true;
+    }
     std::vector<uint8_t> req(sizeof(archive));
     std::memcpy(req.data(), &archive, sizeof(archive));
     req.insert(req.end(), path.begin(), path.end());
@@ -1772,6 +1843,39 @@ void Client::Worker(std::string host) {
     bool ever_connected = false;
     int port_index = 0;      // which of the LINK_TCP_PORTS
     int failed_tries = 0; // no answer in a row (after ~10 s: say why that may be, once)
+    // no connection or no greeting on this port: the next port, and after a few tries in a
+    // row a hint why the 3DS may not answer
+    const auto no_answer = [&] {
+        port_index = (port_index + 1) % LINK_TCP_PORTS;
+        if (failed_tries > 0 && failed_tries % 100 == 0) {
+            Log(fmt::format("still no answer from {} after {} tries", host, failed_tries));
+        }
+        if (++failed_tries == 6 && !ever_connected) {
+            // no answer: a VPN on the PC (the test: the 3DS was not found at all) or the
+            // 3DS in another WiFi - then this PC would go another way than its own network
+            uint32_t local = 0;
+            const uint32_t target = ntohl(tcp_addr.sin_addr.s_addr);
+            const bool same_net =
+                LocalAddressFor(tcp_addr, local) && (local >> 8) == (target >> 8);
+            const std::string mine = fmt::format("{}.{}.{}.{}", local >> 24,
+                                                 (local >> 16) & 255, (local >> 8) & 255,
+                                                 local & 255);
+            Log(fmt::format("no answer from {} - this PC sends from {}", host,
+                            local ? mine : std::string("nowhere (no way there)")));
+            const std::string hint = same_net ? Format(Text("no_answer"), host)
+                                              : Format(Text("no_answer_net"), host,
+                                                       local ? mine : std::string("-"));
+            PushMessage(hint);
+            // (and next to "connecting..." until it answers: the note alone went by
+            // unseen in the status bar)
+            std::scoped_lock lock{msg_mutex};
+            connect_hint = same_net ? Text("status_no_answer") : Text("status_no_answer_net");
+        }
+        // try again soon: after the 3DS woke up, every second counts
+        for (int i = 0; i < 5 && !stop_requested; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    };
     while (!stop_requested) {
         state = State::Connecting;
 
@@ -1780,6 +1884,10 @@ void Client::Worker(std::string host) {
         // app ended): the last one that worked first, then the others in turn
         tcp_addr.sin_port = htons(static_cast<uint16_t>(LINK_TCP_PORT + port_index));
         sock_t ts = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (ts == static_cast<sock_t>(-1)) {
+            no_answer();
+            continue;
+        }
         SetNonBlocking(ts, true);
         connect(ts, reinterpret_cast<sockaddr*>(&tcp_addr), sizeof(tcp_addr));
         bool ok = WaitSock(ts, 1, 1500); // a 3DS in the same WiFi answers far quicker
@@ -1791,42 +1899,20 @@ void Client::Worker(std::string host) {
         }
         if (!ok) {
             closesock(ts);
-            port_index = (port_index + 1) % LINK_TCP_PORTS;
-            if (failed_tries > 0 && failed_tries % 100 == 0) {
-                Log(fmt::format("still no answer from {} after {} tries", host, failed_tries));
-            }
-            if (++failed_tries == 6 && !ever_connected) {
-                // no answer: a VPN on the PC (the test: the 3DS was not found at all) or the
-                // 3DS in another WiFi - then this PC would go another way than its own network
-                uint32_t local = 0;
-                const uint32_t target = ntohl(tcp_addr.sin_addr.s_addr);
-                const bool same_net =
-                    LocalAddressFor(tcp_addr, local) && (local >> 8) == (target >> 8);
-                const std::string mine = fmt::format("{}.{}.{}.{}", local >> 24,
-                                                     (local >> 16) & 255, (local >> 8) & 255,
-                                                     local & 255);
-                Log(fmt::format("no answer from {} - this PC sends from {}", host,
-                                local ? mine : std::string("nowhere (no way there)")));
-                const std::string hint = same_net ? Format(Text("no_answer"), host)
-                                                  : Format(Text("no_answer_net"), host,
-                                                           local ? mine : std::string("-"));
-                PushMessage(hint);
-                // (and next to "connecting..." until it answers: the note alone went by
-                // unseen in the status bar)
-                std::scoped_lock lock{msg_mutex};
-                connect_hint = same_net ? Text("status_no_answer") : Text("status_no_answer_net");
-            }
-            // try again soon: after the 3DS woke up, every second counts
-            for (int i = 0; i < 5 && !stop_requested; i++) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            }
+            no_answer();
             continue;
         }
         const int one = 1;
         setsockopt(ts, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
         {
-            std::scoped_lock lock{req_mutex};
+            std::scoped_lock lock{req_mutex, sock_mutex};
             tcp_sock = static_cast<intptr_t>(ts);
+            tcp_live = static_cast<intptr_t>(ts);
+            tcp_dead = false;
+        }
+        if (stop_requested) {
+            CloseSockets(); // (Disconnect came between connect and now)
+            break;
         }
 
         // --- HELLO: our version and that we are Azahar ---
@@ -1856,17 +1942,17 @@ void Client::Worker(std::string host) {
         }
         timejump_told = false;
         if (!hello_ok || resp.size() < sizeof(LinkHelloResp)) {
-            // the 3DS took the connection but gave no greeting: noted (it went round and round
-            // here without a trace) and a short pause before the next try
+            // the 3DS took the connection but gave no greeting (a port still held by the
+            // app's last run, or no free slot there): noted, and the next port - waiting here
+            // for this one cost ~30 s a try
             static int hello_fails = 0;
             if (++hello_fails % 20 == 1) {
-                Log(fmt::format("3DS answered but no greeting ({}, {} times so far)",
-                                hello_ok ? "too short" : "no reply", hello_fails));
+                Log(fmt::format("3DS answered on port {} but no greeting ({}, {} times so far)",
+                                LINK_TCP_PORT + port_index, hello_ok ? "too short" : "no reply",
+                                hello_fails));
             }
             CloseSockets();
-            for (int i = 0; i < 5 && !stop_requested; i++) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            }
+            no_answer();
             continue;
         }
         LinkHelloResp hello;
@@ -1880,10 +1966,63 @@ void Client::Worker(std::string host) {
             have_packet = false;
         }
 
+        {
+            // the bottom screen: H.264 if the 3DS has the hardware decoder (New 3DS). What it
+            // can do goes to the picture's thread before it sends anything to this connection
+            uint16_t st = 0;
+            std::vector<uint8_t> caps;
+            const bool have_caps = Request(LINK_CMD_VIDEOCAPS, nullptr, 0, st, &caps) &&
+                                   st == LINK_OK && caps.size() >= 4;
+            // (a u32: LINK_VIDCAP_TILE_TOP is beyond the first byte)
+            uint32_t vc = 0;
+            if (have_caps) {
+                std::memcpy(&vc, caps.data(), 4);
+            }
+            VideoCaps c;
+            c.h264_supported = H264Encoder::Available() && (vc & LINK_VIDCAP_H264);
+            c.tile_rs = (vc & LINK_VIDCAP_TILE_RS) != 0;
+            c.tile_ts = (vc & LINK_VIDCAP_TILE_TS) != 0;
+            c.tile_lz4 = (vc & LINK_VIDCAP_TILE_LZ4) != 0;
+            c.tile_lz4x = (vc & LINK_VIDCAP_TILE_LZ4X) != 0;
+            c.top_ok = (vc & LINK_VIDCAP_TOP) != 0;
+            c.tile_top = (vc & LINK_VIDCAP_TILE_TOP) != 0;
+            c.tile_bc1 = (vc & LINK_VIDCAP_TILE_BC1) != 0;
+            c.h264_rs = c.h264_supported && (vc & LINK_VIDCAP_H264_RS) != 0;
+            echo_ok = (vc & LINK_VIDCAP_ECHO) != 0;
+            top_wanted = false;
+            bottom_off = false;
+            slider = 0;
+            if (have_caps && caps.size() >= 8) {
+                uint32_t tos;
+                std::memcpy(&tos, caps.data() + 4, 4);
+                Log(tos == 0 ? std::string("WiFi priority: 3DS buttons as voice ok")
+                             : fmt::format("WiFi priority: 3DS buttons as voice failed ({})",
+                                           static_cast<int32_t>(tos)));
+            }
+            {
+                std::scoped_lock lock{video_mutex};
+                caps_pending = c;
+                caps_new = true;
+            }
+            video_resync = true;
+            const bool can = c.h264_supported && option_h264;
+            Log(std::string("video: ") + (can ? "H.264 (New 3DS hardware decoder)"
+                                              : H264Encoder::Available()
+                                                    ? "tiles (the 3DS has no H.264 decoder, or "
+                                                      "it is switched off)"
+                                                    : "tiles (this build has no H.264)"));
+        }
+
         // --- UDP input stream ---
         sockaddr_in udp_addr = tcp_addr;
         udp_addr.sin_port = htons(hello.udpPort);
         const sock_t us = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (us == static_cast<sock_t>(-1)) {
+            Log("UDP socket failed - trying again");
+            CloseSockets();
+            no_answer();
+            continue;
+        }
         {
             sockaddr_in local = {};
             local.sin_family = AF_INET;
@@ -1902,7 +2041,6 @@ void Client::Worker(std::string host) {
             static_assert(sizeof(va) == sizeof(video_addr), "sockaddr_in size");
             std::memcpy(video_addr, &va, sizeof(va));
             video_resync = true;
-            have_video_addr = true;
             // WiFi priorities: the picture as "video" (above other devices' normal traffic),
             // the 3DS's buttons as "voice" above it; the echo for measuring as "voice" too
             const int prio = wifi_prio;
@@ -1920,6 +2058,9 @@ void Client::Worker(std::string host) {
                             prio == 1 ? "background" : prio == 2 ? "normal" : "video",
                             pic.empty() ? "ok" : "failed (" + pic + ")",
                             echo.empty() ? "ok" : "failed (" + echo + ")"));
+            // last: the picture's thread starts sending once it sees this (with the
+            // capabilities above already handed over)
+            have_video_addr = true;
         }
 
         state = State::Connected;
@@ -1935,10 +2076,12 @@ void Client::Worker(std::string host) {
         const std::string name(hello.name, strnlen(hello.name, sizeof(hello.name)));
         PushMessage(Format(Text("connected"), name, host), Note::Connection);
         ever_connected = true;
+        failed_tries = 0;
         connection_count++;
         {
             // the settings the 3DS needs (closing it: sleep, or keep the game running; the
             // time jump it shows; the PC's time for "clock from the PC")
+            options_dirty = false; // (a change from now on goes again)
             const std::vector<uint8_t> p = OptionsPayload();
             uint16_t st = 0;
             Request(LINK_CMD_OPTIONS, p.data(), static_cast<uint32_t>(p.size()), st);
@@ -1947,53 +2090,6 @@ void Client::Worker(std::string host) {
             const std::string text = Text("status_3ds");
             uint16_t st = 0;
             Request(LINK_CMD_STATUSTEXT, text.data(), static_cast<uint32_t>(text.size()), st);
-        }
-
-        {
-            // the bottom screen: H.264 if the 3DS has the hardware decoder (New 3DS)
-            uint16_t st = 0;
-            std::vector<uint8_t> caps;
-            const bool have_caps = Request(LINK_CMD_VIDEOCAPS, nullptr, 0, st, &caps) &&
-                                   st == LINK_OK && caps.size() >= 4;
-            // (a u32: LINK_VIDCAP_TILE_TOP is beyond the first byte)
-            uint32_t vc = 0;
-            if (have_caps) {
-                std::memcpy(&vc, caps.data(), 4);
-            }
-            const bool supported = H264Encoder::Available() && (vc & LINK_VIDCAP_H264);
-            tile_rs = (vc & LINK_VIDCAP_TILE_RS) != 0;
-            tile_ts = (vc & LINK_VIDCAP_TILE_TS) != 0;
-            echo_ok = (vc & LINK_VIDCAP_ECHO) != 0;
-            tile_lz4 = (vc & LINK_VIDCAP_TILE_LZ4) != 0;
-            tile_lz4x = (vc & LINK_VIDCAP_TILE_LZ4X) != 0;
-            top_ok = (vc & LINK_VIDCAP_TOP) != 0;
-            tile_top = (vc & LINK_VIDCAP_TILE_TOP) != 0;
-            tile_bc1 = (vc & LINK_VIDCAP_TILE_BC1) != 0;
-            top_wanted = false;
-            bottom_off = false;
-            slider = 0;
-            h264_half = false;
-            half_hold_ms = 10'000;
-            if (have_caps && caps.size() >= 8) {
-                uint32_t tos;
-                std::memcpy(&tos, caps.data() + 4, 4);
-                Log(tos == 0 ? std::string("WiFi priority: 3DS buttons as voice ok")
-                             : fmt::format("WiFi priority: 3DS buttons as voice failed ({})",
-                                           static_cast<int32_t>(tos)));
-            }
-            const bool can = supported && option_h264;
-            h264_supported = supported;
-            h264_failed = false;
-            h264_capable = can;
-            h264_rs = supported && (vc & LINK_VIDCAP_H264_RS) != 0;
-            h264_silent = 0;
-            linkGfInit();
-            video_resync = true;
-            Log(std::string("video: ") + (can ? "H.264 (New 3DS hardware decoder)"
-                                              : H264Encoder::Available()
-                                                    ? "tiles (the 3DS has no H.264 decoder, or "
-                                                      "it is switched off)"
-                                                    : "tiles (this build has no H.264)"));
         }
         session_dirty = true;
         library_dirty = true;
@@ -2004,22 +2100,38 @@ void Client::Worker(std::string host) {
         // 12 s while the 3DS still saved its activity files, and the 3DS showed nothing
         // meanwhile (the test: "connected" and the list came very late)
         bool connect_extras = true;
-        int64_t last_hello = 0;
-        int64_t last_ping = NowMs();
+        const int64_t connected_ms = NowMs();
+        int64_t last_ping = connected_ms;
+        last_input_at = connected_ms;
         // the game running here, told to the 3DS: it notes it itself (then this PC does not)
         uint64_t playing_sent = ~0ull;
         int64_t playing_ms = 0;
         bool playing_unsupported = false;
         Activity::Set3dsLogs(0, -1);
         bool lost_by_lid = false;
+        bool lost_silent = false;
         // The buttons get their own thread at the highest priority: nothing else (requests
         // to the 3DS that wait for its answer, saves going over) may hold them up even a
         // moment - a packet goes to the emulated 3DS the instant it arrives.
         std::atomic<bool> input_run{true};
-        std::thread input_thread([this, us, &input_run] {
+        std::thread input_thread([this, us, udp_addr, &input_run] {
             Common::SetCurrentThreadName("3DS Link input");
             Common::SetCurrentThreadPriority(Common::ThreadPriority::Critical);
+            int64_t last_hello = 0;
             while (input_run && !stop_requested) {
+                {
+                    // the UDP keep-alive (+ who we are: with melonDS connected too, the 3DS
+                    // tells the two apart). Here and not in the connection thread: that one
+                    // can be busy for seconds (Miis, system data), and after 5 s without it
+                    // the 3DS stops sending the buttons
+                    const int64_t t = NowMs();
+                    if (t - last_hello >= 1000) {
+                        const uint32_t helo[2] = {LINK_UDP_HELLO, LINK_CLIENT_AZAHAR};
+                        sendto(us, reinterpret_cast<const char*>(helo), sizeof(helo), 0,
+                               reinterpret_cast<const sockaddr*>(&udp_addr), sizeof(udp_addr));
+                        last_hello = t;
+                    }
+                }
                 if (!WaitSock(us, 0, 20)) {
                     continue;
                 }
@@ -2030,34 +2142,15 @@ void Client::Worker(std::string host) {
                 while (recvfrom(us, reinterpret_cast<char*>(&pkt), sizeof(pkt), 0,
                                 reinterpret_cast<sockaddr*>(&from), &flen) ==
                        static_cast<int>(sizeof(pkt))) {
+                    flen = sizeof(from);
                     if (pkt.magic != LINK_MAGIC) {
                         continue;
-                    }
-                    // melonDS is the active emulator on the 3DS: no buttons, no picture, no
-                    // echo - only the state of the console
-                    top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
-                    bottom_off = (pkt.flags & LINK_INPUT_NOBOTTOM) != 0;
-                    menu_pause = (pkt.flags & LINK_INPUT_MENU) != 0;
-                    SetLinkTurbo((pkt.flags & LINK_INPUT_FASTFWD) != 0 &&
-                                     (pkt.flags & LINK_INPUT_IDLE) == 0,
-                                 (pkt.flags & LINK_INPUT_FFMUTE) != 0);
-                    slider = (pkt.status & LINK_STATUS_SLIDER) ? static_cast<int>(pkt.status >> 24)
-                                                               : 0;
-                    const bool now_idle = (pkt.flags & LINK_INPUT_IDLE) != 0;
-                    if (now_idle != idle.load()) {
-                        idle = now_idle;
-                        capture_dirty = true; // the connection thread updates the capture
-                        if (!now_idle) {
-                            video_resync = true; // the 3DS shows our picture again: all of it
-                            h264_force_key = true;
-                        }
-                        Log(now_idle ? "3DS: melonDS is the active emulator - Azahar waits"
-                                     : "3DS: Azahar is the active emulator again");
                     }
                     bool closed_now = false;
                     {
                         std::scoped_lock lock{console_mutex};
-                        // drop reordered packets (with wrap-around)
+                        // drop reordered packets (with wrap-around) - before anything of them
+                        // is used: an old packet must not switch the flags back for a moment
                         if (have_packet && static_cast<uint32_t>(pkt.id - last_packet_id) > 0x7FFFFFFFu) {
                             continue;
                         }
@@ -2071,6 +2164,28 @@ void Client::Worker(std::string host) {
                         console.charging = (pkt.status & LINK_STATUS_CHARGING) != 0;
                         console.lid_closed = (pkt.status & LINK_STATUS_LIDCLOSED) != 0;
                         closed_now = console.lid_closed;
+                    }
+                    last_input_at = NowMs();
+                    // melonDS is the active emulator on the 3DS: no buttons, no picture, no
+                    // echo - only the state of the console
+                    top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
+                    bottom_off = (pkt.flags & LINK_INPUT_NOBOTTOM) != 0;
+                    menu_pause = (pkt.flags & LINK_INPUT_MENU) != 0;
+                    WantLinkTurbo((pkt.flags & LINK_INPUT_FASTFWD) != 0 &&
+                                      (pkt.flags & LINK_INPUT_IDLE) == 0,
+                                  (pkt.flags & LINK_INPUT_FFMUTE) != 0);
+                    slider = (pkt.status & LINK_STATUS_SLIDER) ? static_cast<int>(pkt.status >> 24)
+                                                               : 0;
+                    const bool now_idle = (pkt.flags & LINK_INPUT_IDLE) != 0;
+                    if (now_idle != idle.load()) {
+                        idle = now_idle;
+                        capture_dirty = true; // the connection thread updates the capture
+                        if (!now_idle) {
+                            video_resync = true; // the 3DS shows our picture again: all of it
+                            h264_force_key = true;
+                        }
+                        Log(now_idle ? "3DS: melonDS is the active emulator - Azahar waits"
+                                     : "3DS: Azahar is the active emulator again");
                     }
                     if (closed_now != lid_closed.load()) {
                         lid_closed = closed_now;
@@ -2157,6 +2272,7 @@ void Client::Worker(std::string host) {
                     cfg.pc_name = info.pc_name;
                     cfg.send_to_3ds = info.send;
                     cfg.tag = "azahar";
+                    cfg.state_file = LinkDir("Sync") + "activity-uploads.txt";
                     cfg.busy = [] { return Activity::PlayingTid() != 0; };
                     // the game list and the session go first: the exchange makes many
                     // requests in a row, and the main loop only tries for the connection
@@ -2170,27 +2286,29 @@ void Client::Worker(std::string host) {
                     };
                     give_way();
                     for (const std::string& line : ActivitySync::Step(
-                             [this, &give_way](uint16_t cmd, const std::vector<uint8_t>& in,
-                                               uint16_t& st, std::vector<uint8_t>& out) {
+                             [this, &give_way, &input_run](uint16_t cmd,
+                                                           const std::vector<uint8_t>& in,
+                                                           uint16_t& st, std::vector<uint8_t>& out) {
                                  give_way();
-                                 return Raw(cmd, in, st, out);
+                                 // the connection ends: no more requests (the exchange stops)
+                                 if (!input_run || stop_requested) {
+                                     return false;
+                                 }
+                                 // 8 s: a 3DS that stopped answering is let go of soon (the
+                                 // main loop cannot ask for events meanwhile)
+                                 return Raw(cmd, in, st, out, 8000);
                              },
                              cfg)) {
                         Log(line);
                     }
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                for (int i = 0; i < 10 && input_run && !stop_requested; i++) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                }
             }
         });
         while (!stop_requested) {
             const int64_t t = NowMs();
-            if (t - last_hello >= 1000) {
-                // + who we are: with melonDS connected too, the 3DS tells the two apart
-                const uint32_t helo[2] = {LINK_UDP_HELLO, LINK_CLIENT_AZAHAR};
-                sendto(us, reinterpret_cast<const char*>(helo), sizeof(helo), 0,
-                       reinterpret_cast<sockaddr*>(&udp_addr), sizeof(udp_addr));
-                last_hello = t;
-            }
             // asking for events is the keep-alive at the same time
             if (t - last_ping >= 250) {
                 if (PollEvents() == 0) {
@@ -2202,6 +2320,15 @@ void Client::Worker(std::string host) {
                 }
                 if (library_dirty) {
                     SendLibrary();
+                }
+                if (options_dirty.exchange(false)) {
+                    // changed while connected (never waits for a busy connection: again soon)
+                    const std::vector<uint8_t> p = OptionsPayload();
+                    uint16_t st = 0;
+                    if (TryRequest(LINK_CMD_OPTIONS, p.data(), static_cast<uint32_t>(p.size()),
+                                   st) != 1) {
+                        options_dirty = true;
+                    }
                 }
                 if (connect_extras && !library_dirty) {
                     connect_extras = false;
@@ -2224,9 +2351,10 @@ void Client::Worker(std::string host) {
                 if (!playing_unsupported) {
                     const uint64_t tid = Activity::PlayingTid();
                     if (tid != playing_sent || t - playing_ms >= 5000) {
+                        // never waits for a busy connection: tried again with the next round
                         uint16_t st = 0;
                         std::vector<uint8_t> ans;
-                        if (Request(LINK_CMD_PLAYING, &tid, 8, st, &ans)) {
+                        if (TryRequest(LINK_CMD_PLAYING, &tid, 8, st, &ans) == 1) {
                             if (st == LINK_OK && ans.size() >= 4) {
                                 if (tid != 0) {
                                     Activity::Set3dsLogs(tid, ans[0] ? 1 : 0);
@@ -2254,9 +2382,17 @@ void Client::Worker(std::string host) {
                 lost_by_lid = true;
                 break;
             }
+            if (tcp_dead) {
+                break;
+            }
             {
-                std::unique_lock<std::mutex> lock(req_mutex, std::try_to_lock);
-                if (lock.owns_lock() && tcp_sock == -1) {
+                // no sign of life for 3 s: no input packet (the 3DS sends one at least every
+                // 50 ms) and no answer to any request - gone (closed, asleep, out of reach),
+                // even while a long request holds the connection and events cannot be asked for
+                const int64_t now = NowMs();
+                if (now - connected_ms > 3000 && now - last_input_at.load() > 3000 &&
+                    now - last_reply_ms.load() > 3000) {
+                    lost_silent = true;
                     break;
                 }
             }
@@ -2267,13 +2403,17 @@ void Client::Worker(std::string host) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         input_run = false;
+        // the connection is over in any case: a request still waiting for the 3DS (the play
+        // time exchange) returns at once instead of after its timeout
+        ShutdownTcp();
         const auto join_start = std::chrono::steady_clock::now();
         activity_thread.join();
         input_thread.join();
         const double join_s =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - join_start).count();
         Log(fmt::format("connection over ({}{}), knocking again", lost_by_lid ? "the 3DS was closed" :
-                        stop_requested ? "disconnected here" : "lost",
+                        stop_requested ? "disconnected here" :
+                        lost_silent ? "no sign of life from the 3DS for 3 s" : "lost",
                         join_s > 1.0 ? fmt::format(", its threads took {:.1f} s to end", join_s) : ""));
         failed_tries = 0;
 
@@ -2318,11 +2458,17 @@ void Client::VideoWorker() {
                                   0x7FFFFFFFu;
             emu_clock_off = static_cast<uint32_t>(NowMs()) - made;
         }
-        if (!have_video_addr || !video_wanted || lid_closed || idle) {
+        // (the address first: once it is set, the capabilities of its connection are there)
+        const bool addr = have_video_addr;
+        TakeCaps();
+        if (!addr || !video_wanted || lid_closed || idle) {
             continue;
         }
+        // one comparison per picture (each is up to 750 KB)
+        const bool changed =
+            got_frame && (frame_mode != last_frame_mode || frame != last_frame);
         // statistics: how many frames apart the picture changes
-        if (got_frame && frame != last_frame) {
+        if (changed) {
             const uint64_t gap = emu_frame - h264_prev_emu_frame;
             if (h264_prev_emu_frame != 0 && gap >= 1 && gap <= 6) {
                 stats_src_gaps[std::min<uint64_t>(gap, 4) - 1]++;
@@ -2410,15 +2556,19 @@ void Client::VideoWorker() {
                 half_key_asks++;
             }
             // the colours: once the picture stood still a while, compare what the 3DS shows
-            if (calib_state < 2 && calib_tries < 6 && !got_frame && !h264_force_key &&
+            if (calib_state < 2 && calib_tries < 6 && !got_frame && !h264_force_key && !h264_dirty &&
                 !h264_loss_since_key && !last_frame.empty() && NowMs() - h264_changed_ms > 1500 &&
                 NowMs() - h264_key_ms > 500 && NowMs() - calib_last_ms > 3000) {
                 CalibrateColors();
             }
             if (got_frame) {
-                last_frame = frame;
-                last_frame_mode = frame_mode;
-                SendH264(frame, frame_mode);
+                if (changed) {
+                    // (swapped, not copied: `frame` gets the next picture anyway)
+                    std::swap(last_frame, frame);
+                    last_frame_mode = frame_mode;
+                    h264_dirty = true;
+                }
+                SendH264(last_frame, last_frame_mode);
             } else if (!last_frame.empty() && h264_force_key) {
                 SendH264(last_frame, last_frame_mode); // a packet got lost while nothing moves: repair it
             }
@@ -2432,11 +2582,11 @@ void Client::VideoWorker() {
         // chosen to fit the WiFi, see TilePace). Measured by when the pictures were made, so
         // a 30 fps game at "20" gets an even 15, not 2-4-2-4. A picture that comes too soon
         // waits: the next one replaces it, or it goes out when no new one comes.
-        const bool same = got_frame && frame == last_frame && frame_mode == last_frame_mode;
+        const bool same = got_frame && !changed;
         bool send_now = false;
-        if (got_frame && !same) {
+        if (changed) {
             tile_same_count = 0;
-            last_frame = frame;
+            std::swap(last_frame, frame); // (`frame` is only used again when it is the same)
             last_frame_mode = frame_mode;
             {
                 // how many frames apart the game draws (2 = a 30 fps game)
@@ -2479,6 +2629,35 @@ void Client::VideoWorker() {
     StopH264Sender();
 }
 
+// the capabilities of a new connection (see VideoCaps), taken over by the picture's thread
+void Client::TakeCaps() {
+    VideoCaps c;
+    {
+        std::scoped_lock lock{video_mutex};
+        if (!caps_new) {
+            return;
+        }
+        caps_new = false;
+        c = caps_pending;
+    }
+    tile_rs = c.tile_rs;
+    tile_ts = c.tile_ts;
+    tile_lz4 = c.tile_lz4;
+    tile_lz4x = c.tile_lz4x;
+    top_ok = c.top_ok;
+    tile_top = c.tile_top;
+    tile_bc1 = c.tile_bc1;
+    h264_supported = c.h264_supported;
+    h264_failed = false;
+    h264_capable = c.h264_supported && option_h264;
+    h264_rs = c.h264_rs;
+    h264_silent = 0;
+    h264_half = false;
+    half_hold_ms = 10'000;
+    h264_dirty = true;
+    video_resync = true;
+}
+
 void Client::StopH264Sender() {
     if (!h264_send_thread.joinable()) {
         return;
@@ -2499,6 +2678,15 @@ void Client::StopH264Sender() {
 // Sends the packets of each frame handed over, spread out at the pace given with it (the
 // 3DS WiFi does not like bursts). Meanwhile the video thread makes the next frame.
 void Client::H264SendLoop() {
+#ifdef _WIN32
+    // the pacing sleeps below need 1 ms timer steps (Windows: 15.6 ms otherwise)
+    timeBeginPeriod(1);
+    struct EndPeriod {
+        ~EndPeriod() {
+            timeEndPeriod(1);
+        }
+    } end_period;
+#endif
     for (;;) {
         std::vector<std::vector<uint8_t>> job;
         sockaddr_in to;
@@ -2534,6 +2722,12 @@ void Client::H264SendLoop() {
             sent_bytes += pk.size();
             const auto due = t0 + std::chrono::microseconds(
                                       static_cast<long long>(sent_bytes * 1e6 / pace));
+            // sleep most of the gap (spinning all of it took a whole CPU core while a frame
+            // went out), the last ~0.3 ms waiting closely
+            const auto wake = due - std::chrono::microseconds(300);
+            if (std::chrono::steady_clock::now() < wake) {
+                std::this_thread::sleep_until(wake);
+            }
             while (std::chrono::steady_clock::now() < due && !h264_send_abort) {
                 std::this_thread::yield();
             }
@@ -4163,7 +4357,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         if (video_seq == 0) {
             video_seq = static_cast<uint32_t>(NowMs() * 4);
         }
-        h264_last.clear();
+        h264_dirty = true; // the picture goes anew with the new encoder
         h264_force_key = true;
         h264_second_key = true; // the 3DS decoder needs two (see below)
         stat_received = stat_lost = 0;
@@ -4253,7 +4447,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     // when Azahar finishes or reads back a frame a bit earlier or later
     const int64_t frame_ms = static_cast<int64_t>(static_cast<double>(h264_emu_frame) *
                                                   (4481136.0 / 268111856.0) * 1000.0);
-    if (!force && frame == h264_last) {
+    if (!force && !h264_dirty) {
         // nothing new on the screen. Once it stood still for a quarter second, one key frame:
         // whatever got lost on the way, the 3DS then shows exactly this picture
         // (only if something got lost since the last key frame - else the 3DS has it)
@@ -4269,14 +4463,13 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         return;
     }
     h264_sent_emu = h264_emu_frame;
-    if (frame != h264_last) {
+    if (h264_dirty) {
         h264_changed_ms = now_ms;
         h264_settled = false;
     }
     if (force) {
         h264_settled = true;
     }
-    h264_last = frame;
     if (yuv_lut_y.empty() || std::memcmp(yuv_lut_matrix, color_matrix, sizeof(yuv_lut_matrix)) != 0) {
         std::memcpy(yuv_lut_matrix, color_matrix, sizeof(yuv_lut_matrix));
         BuildYuvLut(color_matrix, yuv_lut_y, yuv_lut_u, yuv_lut_v, yuv_lut_k13, yuv_lut_k23);
@@ -4294,11 +4487,15 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     stats_enc_ms += enc_ms;
     stats_enc_max_ms = std::max(stats_enc_max_ms, enc_ms);
     if (!encoded || h264_out.empty()) {
+        // not sent (the rate control skipped it, or an error): h264_dirty stays, so the
+        // picture goes again with the next frame of Azahar even if nothing moves then - else
+        // the 3DS kept showing the older picture until the next change
         if (force) {
             h264_force_key = true; // try again with the next picture
         }
         return;
     }
+    h264_dirty = false;
 
     sockaddr_in to;
     std::memcpy(&to, video_addr, sizeof(to));
@@ -4450,7 +4647,7 @@ void Client::CalibrateColors() {
         return;
     }
     if (st != LINK_OK || out.size() < 4 + static_cast<size_t>(W * H * 2) ||
-        h264_last.size() != static_cast<size_t>(kWidth * kHeight) ||
+        last_frame.size() != static_cast<size_t>(kWidth * kHeight) ||
         h264_yuv.size() < static_cast<size_t>(W * H * 3 / 2)) {
         return;
     }
@@ -4468,7 +4665,7 @@ void Client::CalibrateColors() {
         // RGB565), the colour matrix used
         const std::string path = LinkDir("Debug") + "colour-probe.bin";
         std::string blob = "LCP1";
-        blob.append(reinterpret_cast<const char*>(h264_last.data()), h264_last.size() * 2);
+        blob.append(reinterpret_cast<const char*>(last_frame.data()), last_frame.size() * 2);
         blob.append(reinterpret_cast<const char*>(h264_yuv.data()), W * H * 3 / 2);
         blob.append(reinterpret_cast<const char*>(dec.data()), dec.size() * 2);
         blob.append(reinterpret_cast<const char*>(color_matrix), sizeof(color_matrix));
@@ -4477,7 +4674,7 @@ void Client::CalibrateColors() {
     const uint8_t* Yp = h264_yuv.data();
     const uint8_t* Up = Yp + W * H;
     const uint8_t* Vp = Up + (W / 2) * (H / 2);
-    const auto src = [&](int r, int c) { return h264_last[(239 - c) * kWidth + r]; };
+    const auto src = [&](int r, int c) { return last_frame[(239 - c) * kWidth + r]; };
     const auto expand = [](uint16_t p, int ch) {
         return ch == 0 ? ((p >> 11) & 31) * 255 / 31
                        : ch == 1 ? ((p >> 5) & 63) * 255 / 63 : (p & 31) * 255 / 31;
