@@ -1242,6 +1242,10 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
 // The save of this title is never written on the 3DS from here (not by a write back, a
 // restored backup or anything else): only reading it is allowed.
 bool Client::WriteForbidden(uint16_t cmd, const LinkArchiveReq& archive) {
+    (void)cmd;
+    (void)archive;
+    return false;   // no title shut out (user 11.12.), see SaveWriteProtected
+#if 0
     constexpr uint32_t kProtectedLow = 0x00185A00, kProtectedHigh = 0x00040000;
     if (archive.archive != LINK_ARCHIVE_USER_SAVEDATA || archive.lowId != kProtectedLow ||
         archive.highId != kProtectedHigh) {
@@ -1250,6 +1254,7 @@ bool Client::WriteForbidden(uint16_t cmd, const LinkArchiveReq& archive) {
     // ARCCOMMIT with offset 1 throws changes away: harmless
     return cmd == LINK_CMD_ARCWRITE || cmd == LINK_CMD_ARCDELETE || cmd == LINK_CMD_ARCMKDIR ||
            (cmd == LINK_CMD_ARCCOMMIT && archive.offset != 1);
+#endif
 }
 
 int Client::PollEvents() {

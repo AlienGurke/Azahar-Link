@@ -524,8 +524,10 @@ bool WriteDifferences(Client& client, const LinkArchiveReq& archive, const Tree&
 
 } // namespace
 
-bool SaveWriteProtected(u64 program_id) {
-    return program_id == 0x0004000000185A00ULL;
+// No title is shut out (user 11.12.): Rumble World's save goes back to the 3DS like every
+// other one - checked, with a backup before it.
+bool SaveWriteProtected(u64 /*program_id*/) {
+    return false;
 }
 
 u64 SaveFingerprint(u64 program_id, u64 extdata_id) {
