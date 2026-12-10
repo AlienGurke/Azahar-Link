@@ -59,7 +59,9 @@ bool H264Encoder::Open(int width, int height, int fps, int bitrate, int max_qp, 
     p.iNumRefFrame = 1;
     p.eSpsPpsIdStrategy = CONSTANT_ID;
     p.bPrefixNalAddingCtrl = false;
-    p.iComplexityMode = thorough ? HIGH_COMPLEXITY : MEDIUM_COMPLEXITY;
+    // low: ~15-35 % less encoding time than medium for ~0.05 dB less (measured with game
+    // pictures at 2-4 Mbit/s, 240 x 720); "sharper" keeps the high effort
+    p.iComplexityMode = thorough ? HIGH_COMPLEXITY : LOW_COMPLEXITY;
     p.iMinQp = 8;
     // fine detail (text) stays sharp: never coarser than this (26 for the bottom screen).
     // With the top screen too the rate control may go coarser, else it overshoots the rate
