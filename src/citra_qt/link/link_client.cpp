@@ -2693,7 +2693,7 @@ void Client::TakeCaps() {
     h264_half = false;
     half_hold_ms = 10'000;
     h264_dirty = true;
-    h264_bitrate = kH264StartRate; // (a new connection: the WiFi may be another one)
+    h264_bitrate = kH264StartRate / 30 * std::max(30, static_cast<int>(h264_fps)); // (a new connection: the WiFi may be another one)
     rate_delay_base = 0;
     video_resync = true;
 }
