@@ -3667,6 +3667,7 @@ void Client::SendTiles(const std::vector<uint16_t>& frame, uint32_t mode) {
         tile_active.assign(kAllTiles, 0);
         tiles_mode_valid = false;
         in_flight.clear();
+        nack_wait.clear();
         {
             std::scoped_lock lock{video_mutex};
             ack_valid = ack_new = false;
