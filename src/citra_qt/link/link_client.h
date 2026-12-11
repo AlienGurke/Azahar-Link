@@ -390,6 +390,11 @@ private:
     // old), held back by the limit; of those sent again confirmed / still lost
     std::atomic<uint32_t> stats_nacks{0}, stats_nack_seqs{0}, stats_resent{0}, stats_resent_old{0},
         stats_resent_limited{0};
+    // packets asked for that were not needed: confirmed already, or (the rest of a frame) sent
+    // too recently for the 3DS to have missed them
+    std::atomic<uint32_t> stats_resent_unneeded{0};
+    // the quickest receipt lately (ms, about the round trip; 0: none yet) - for the input thread
+    std::atomic<int64_t> resend_rtt_ms{0};
     uint64_t stats_resent_ok = 0, stats_resent_lost = 0;
     // statistics (every 10 s): ms making the YUV picture, encoding, waiting for the sender
     double stats_conv_ms = 0, stats_enc_ms = 0, stats_wait_ms = 0, stats_enc_max_ms = 0;
@@ -435,6 +440,7 @@ private:
     // usual one), picture data made, when it was last lowered
     int64_t rate_window_ms = 0, rate_delay_sum = 0, rate_delay_n = 0, rate_cut_ms = 0;
     double rate_delay_base = 0;
+    int rate_rise_n = 0; // judgements in a row with the receipts clearly later than usual
     uint64_t rate_data_bytes = 0;
     uint64_t stats_rate_cuts = 0, stats_rate_ups = 0;
     // the receipts stopped (a dropout of the WiFi): no new frames meanwhile, see SendH264

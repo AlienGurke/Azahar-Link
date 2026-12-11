@@ -48,7 +48,11 @@ bool H264Encoder::Open(int width, int height, int fps, int bitrate, int max_qp, 
     p.iTemporalLayerNum = 1;
     p.iSpatialLayerNum = 1;
     p.uiIntraPeriod = 0; // key frames only when asked (start, lost packets)
-    p.bEnableFrameSkip = true;
+    // never a frame left out: a steady picture rate comes first (MK7: the skipping took
+    // 60 down to 31-38 a second each time the rate was lowered). Over the rate, the
+    // quality dips for a moment instead (up to the coarsest QP below), and the rate may
+    // overshoot a little - the rate control of SendH264 catches that
+    p.bEnableFrameSkip = false;
     p.iMultipleThreadIdc = 1;
     p.iEntropyCodingModeFlag = 0; // CAVLC (baseline)
     p.bEnableDenoise = false;
@@ -57,6 +61,11 @@ bool H264Encoder::Open(int width, int height, int fps, int bitrate, int max_qp, 
     p.bEnableLongTermReference = false;
     p.bEnableSceneChangeDetect = false; // a fade or a new screen is no reason for a big key frame
     p.iNumRefFrame = 1;
+    // a key frame aims at twice an average frame (OpenH264: 4 times): with its parity it
+    // still goes out within one frame time at 60 a second (3 MB/s), so the frames behind
+    // it do not wait. (No longer made up for by frames skipped after it, see above.) The
+    // first key frame of an encoder is OpenH264's own
+    p.iIdrBitrateRatio = 200;
     p.eSpsPpsIdStrategy = CONSTANT_ID;
     p.bPrefixNalAddingCtrl = false;
     // low: ~15-35 % less encoding time than medium for ~0.05 dB less (measured with game

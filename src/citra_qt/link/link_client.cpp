@@ -2855,23 +2855,42 @@ void Client::PickResends(const LinkVideoNack& nk, std::vector<std::vector<uint8_
             seqs[n++] = nk.seq + b;
         }
     }
-    stats_nack_seqs += static_cast<uint32_t>(n);
     std::vector<uint32_t> picked;
     {
         std::scoped_lock lock{resend_mutex};
         if (resend_ring.empty()) {
+            stats_nack_seqs += static_cast<uint32_t>(n);
             return;
         }
         if (nk.flags & LINK_NACK_TAIL) {
-            // the rest of a frame: every packet of it from seq on that went out already
-            for (uint32_t sq = nk.seq; n < seqs.size(); sq++) {
+            // the rest of a frame: the packets of it from seq on that went out already - but
+            // only those the 3DS could have had when it asked. It asks after some ms without a
+            // packet of the frame; one that went out later than that (the sender was held up
+            // a few ms, then caught up) is on its way, not lost - sending it again only doubled
+            // it (the log: ~50 packets a second sent again, all of them there already). Could
+            // have been there: sent a round trip (+2 ms) before the request came, or at most
+            // 2 ms after the packet before it, which the 3DS has.
+            const ResendSlot& prev = resend_ring[(nk.seq - 1) % kResendRing];
+            const int64_t close_ms = prev.valid && prev.seq == nk.seq - 1 && prev.frame == nk.frameId
+                                         ? prev.sent_ms + 2
+                                         : INT64_MIN;
+            const int64_t old_ms = now - resend_rtt_ms.load() - 2;
+            uint32_t later = 0;
+            for (uint32_t sq = nk.seq, i = 0; n < seqs.size() && i < kResendRing; sq++, i++) {
                 const ResendSlot& sl = resend_ring[sq % kResendRing];
                 if (!sl.valid || sl.seq != sq || sl.frame != nk.frameId) {
                     break;
                 }
+                if (sl.sent_ms > old_ms && sl.sent_ms > close_ms) {
+                    later++;
+                    continue;
+                }
                 seqs[n++] = sq;
             }
+            stats_nack_seqs += later;
+            stats_resent_unneeded += later;
         }
+        stats_nack_seqs += static_cast<uint32_t>(n);
         for (size_t i = 0; i < n; i++) {
             ResendSlot& sl = resend_ring[seqs[i] % kResendRing];
             if (!sl.valid || sl.seq != seqs[i] || now - sl.sent_ms > 300) {
@@ -2907,6 +2926,8 @@ void Client::PickResends(const LinkVideoNack& nk, std::vector<std::vector<uint8_
 
 // sends the packets picked above at once, past the pacing of the frames (they are few, and
 // the 3DS waits for them), from the picture's socket: the 3DS takes them like the first time
+// (input thread, after the receipts that came with the request were noted: a packet they
+// confirm is not sent - acked_ring is written by this thread only, so no lock to read it)
 void Client::SendResends(const std::vector<std::vector<uint8_t>>& out) {
     sockaddr_in to;
     std::memcpy(&to, video_addr, sizeof(to));
@@ -2914,11 +2935,23 @@ void Client::SendResends(const std::vector<std::vector<uint8_t>>& out) {
     if (udp_sock == -1) {
         return;
     }
+    uint32_t sent = 0;
     for (const auto& pk : out) {
+        LinkFramePacket hdr;
+        std::memcpy(&hdr, pk.data(), sizeof(hdr));
+        if (acked_ring[hdr.seq & (kAckRing - 1)] == hdr.seq) {
+            stats_resent_unneeded++;
+            std::scoped_lock nlock{nack_mutex}; // (not sent: nothing to wait for)
+            if (nacked_seq[hdr.seq & (kNackRing - 1)] == hdr.seq) {
+                nacked_ms[hdr.seq & (kNackRing - 1)] = 0;
+            }
+            continue;
+        }
         sendto(static_cast<sock_t>(udp_sock), reinterpret_cast<const char*>(pk.data()),
                static_cast<int>(pk.size()), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+        sent++;
     }
-    stats_resent += static_cast<uint32_t>(out.size());
+    stats_resent += sent;
 }
 
 // How long the 3DS takes to confirm a packet. The shortest of the last seconds is the
@@ -2934,6 +2967,7 @@ void Client::NoteAckDelay(int64_t delay, int64_t now) {
     } else {
         ack_min_cur = std::min(ack_min_cur, delay);
     }
+    resend_rtt_ms = std::min<int64_t>(100, std::min(ack_min_prev, ack_min_cur));
     ack_delay_recent = 0.7 * ack_delay_recent + 0.3 * static_cast<double>(delay);
     stats_ack_delay_sum += delay;
     stats_ack_delay_n++;
@@ -3139,6 +3173,11 @@ void Client::ProcessAcks() {
         if (lost) {
             count_lost(p, false);
         } else {
+            // a packet that went again, confirmed before it counted as lost (its first one may
+            // have come late, or the one sent again came quickly): for the log only
+            if (p.h264 && resent_recently(p.seq)) {
+                stats_resent_ok++;
+            }
             stat_received++;
             stats_received++;
             watch_received++;
@@ -4325,11 +4364,11 @@ void Client::VideoStats(int64_t now) {
                                                    h264_half ? ", top screen at 30 a second" : "",
                                                    !nack_3ds ? std::string("lost packets not asked for again (older 3DS app)")
                                                              : fmt::format("lost packets asked for again {} times ({} packets), sent again {} "
-                                                                           "(no longer kept {}, held back by the limit {}), confirmed after that {}, "
+                                                                           "(no longer kept {}, held back by the limit {}, not needed {}), confirmed after that {}, "
                                                                            "lost after all {}",
                                                                            stats_nacks.exchange(0), stats_nack_seqs.exchange(0),
                                                                            stats_resent.exchange(0), stats_resent_old.exchange(0),
-                                                                           stats_resent_limited.exchange(0), stats_resent_ok,
+                                                                           stats_resent_limited.exchange(0), stats_resent_unneeded.exchange(0), stats_resent_ok,
                                                                            stats_resent_lost))
                                      : fmt::format(", rate {:.0f} KB/s", budget_bytes / 1024)));
         if (!h264_capable) {
@@ -4658,14 +4697,18 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         rate_cut_ms = rate_now;
         stats_rate_cuts++;
     }
-    // The data rate follows the WiFi, judged about once a second: down by 15-25 % as soon as
-    // more than 3 % of the packets get lost or the receipts come clearly later than usual (a
-    // queue builds up in front of the 3DS); up by 5 % only after 4 s without that, with few
+    // The data rate follows the WiFi, judged about once a second: down by 15 % (25 % when it
+    // is bad) only when more than 3 % of the packets got lost (packets the 3DS asked for again
+    // count as lost here), or when the receipts came more than 40 ms later than usual in two
+    // judgements in a row (a queue that stays in front of the 3DS); a dropout (the receipts
+    // stand still, below) lowers it at once. Up by 5 % only after 4 s without that, with few
     // losses, and only while the pictures use the rate (a still picture proves nothing).
-    // (The losses here are mostly the WiFi's own - they come at 20 KB/s too -, but each one
-    // costs parity or a key frame, and a fuller WiFi loses more.)
+    // Calm on purpose: a lost packet now costs a round trip (asked for again), not a key
+    // frame, and the log showed it lowered 1-3 times every 10 s for receipts 20 ms late
+    // with nothing lost - each time a blurrier picture for nothing.
     if (rate_window_ms == 0) {
         rate_window_ms = rate_now;
+        rate_rise_n = 0;
         rate_delay_sum = rate_delay_n = 0;
         rate_data_bytes = 0;
         stat_received = stat_lost = 0;
@@ -4679,10 +4722,14 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         const double used = static_cast<double>(rate_data_bytes) * 8.0 * 1000.0 /
                             static_cast<double>(rate_now - rate_window_ms);
         int rate = h264_bitrate;
-        if ((judged >= 30 && loss > 0.03) || rise > 20.0) {
+        rate_rise_n = rise > 40.0 ? rate_rise_n + 1 : 0;
+        const bool lossy = judged >= 30 && loss > 0.03;
+        const bool queued = rate_rise_n >= 2;
+        if (lossy || queued) {
             if (rate_now - rate_cut_ms >= 900) {
-                rate = static_cast<int>(rate * (loss > 0.08 || rise > 50.0 ? 0.75 : 0.85));
+                rate = static_cast<int>(rate * (loss > 0.08 || (queued && rise > 80.0) ? 0.75 : 0.85));
                 rate_cut_ms = rate_now;
+                rate_rise_n = 0; // (lowered: the queue gets two judgements again to drain)
                 stats_rate_cuts++;
             }
         } else if (judged >= 30 && loss < 0.015 && rise < 8.0 && rate_now - rate_cut_ms >= 4000 &&
