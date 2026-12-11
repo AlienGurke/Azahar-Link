@@ -135,7 +135,8 @@ enum LinkCommand
                                 after the commit (else the game calls the save damaged) */
     LINK_CMD_SECUREDEL  = 38,/* in: LinkArchiveReq of a save on the SD card: only deletes
                                 the game's secure value (repairs a save written before) */
-    LINK_CMD_VIDEOCAPS  = 40,/* in: -   out: u32 LINK_VIDCAP_*: what the 3DS can show */
+    LINK_CMD_VIDEOCAPS  = 40,/* in: - (newer PCs: u32, LINK_VIDCAP_NACK if they send packets
+                                again)   out: u32 LINK_VIDCAP_*: what the 3DS can show */
     LINK_CMD_VIDEOSTATS = 41,/* in: -   out: u32 H.264 frames shown, dropped (waiting for a
                                 key frame), packets rebuilt from parity, decoder errors,
                                 packets dropped because the decoder was behind - each
@@ -575,7 +576,8 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
    frame in ms (bit 31 clear; 0 = unknown: the 3DS shows it at once instead of evenly paced), entryCount = bytes of data that follow,
    flags = index << LINK_FRAME_INDEX_SHIFT | LINK_FRAME_LAST on the last packet |
    LINK_FRAME_KEY on every packet of a frame that starts with SPS/PPS + IDR. A lost
-   packet: the 3DS waits for the next key frame; the PC sends one when it notices.
+   packet: the 3DS waits for the next key frame; the PC sends one when it notices (or
+   the packet is asked for again first, see LINK_VIDCAP_NACK).
    Repair without a round trip (only if the 3DS reports LINK_VIDCAP_H264_RS): after
    the k data packets come m parity packets (Reed-Solomon, Cauchy matrix over
    GF(256)): parity j = sum over i of linkCauchy(j, i, m) * data i, each data packet
@@ -628,6 +630,21 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
 #define LINK_H264_WIDTH     240
 #define LINK_H264_HEIGHT    320
 #define LINK_H264_PART      (LINK_FRAME_MAX_BYTES - 20) /* data bytes in every packet but the last */
+/* H.264 packets asked for again (NACK), so a lost packet costs a round trip (~5-10 ms)
+   instead of a frozen picture until the next key frame. Only when both sides can: the 3DS
+   reports LINK_VIDCAP_NACK, and the PC sends u32 LINK_VIDCAP_NACK as the payload of
+   LINK_CMD_VIDEOCAPS (older apps ignore the payload, older PCs send none). The 3DS then
+   sends LinkVideoNack datagrams from its input port to the PC's input socket (where the
+   LinkInputPacket stream goes; told apart by size and magic). The PC sends the packets asked
+   for again at once, as they were (same seq, same bytes), from the same socket as the
+   picture; it keeps the last few hundred it sent and ignores seqs it no longer has. The 3DS
+   holds a frame with a gap open a little (about 3 round trips) before it gives it up; the
+   receipts confirm a packet that came again like any other. */
+#define LINK_VIDCAP_NACK    1024u
+#define LINK_NACK_MAGIC     0x4B43414Eu /* "NACK" */
+#define LINK_NACK_TAIL      1u   /* also every packet of frame frameId from seq on that the PC
+                                    sent already (the end of a frame got lost: how many packets
+                                    it had is not known) */
 
 typedef struct LINK_PACKED LinkFramePacket
 {
@@ -640,6 +657,17 @@ typedef struct LINK_PACKED LinkFramePacket
     uint16_t flags;
     /* followed by entries */
 } LinkFramePacket;
+
+/* 3DS -> PC: H.264 packets to send again (see LINK_VIDCAP_NACK) */
+typedef struct LINK_PACKED LinkVideoNack
+{
+    uint32_t magic;        /* LINK_NACK_MAGIC */
+    uint32_t seq;          /* first seq asked for */
+    uint32_t mask;         /* bit n: seq + n is asked for (bit 0 = seq itself; may be 0 with
+                              LINK_NACK_TAIL) */
+    uint32_t frameId;      /* with LINK_NACK_TAIL: the frame whose rest is asked for */
+    uint32_t flags;        /* LINK_NACK_* */
+} LinkVideoNack;
 
 #if defined(_MSC_VER)
 #pragma pack(pop)
@@ -679,6 +707,7 @@ static inline uint8_t linkCauchy(int j, int i, int m)
 static_assert(sizeof(LinkHeader) == 16, "LinkHeader size");
 static_assert(sizeof(LinkInputPacket) == 48, "LinkInputPacket size");
 static_assert(sizeof(LinkFramePacket) == 20, "LinkFramePacket size");
+static_assert(sizeof(LinkVideoNack) == 20, "LinkVideoNack size");
 static_assert(sizeof(LinkStreamBlock) == 12, "LinkStreamBlock size");
 static_assert(sizeof(LinkArchiveReq) == 24, "LinkArchiveReq size");
 static_assert(sizeof(LinkFormatInfo) == 16, "LinkFormatInfo size");

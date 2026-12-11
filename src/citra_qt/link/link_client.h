@@ -287,6 +287,12 @@ private:
                          std::vector<std::vector<uint16_t>>& packet_tiles);
     void SendH264(const std::vector<uint16_t>& frame, uint32_t mode);
     void H264SendLoop();
+    /// H.264 packets the 3DS asks for again (LINK_VIDCAP_NACK), from the input thread: picks
+    /// the ones still kept and not just sent again (adds copies to `out`) and notes them for
+    /// ProcessAcks. Sending is left to the caller, after the buttons of the same moment
+    void PickResends(const LinkVideoNack& nk, std::vector<std::vector<uint8_t>>& out);
+    void SendResends(const std::vector<std::vector<uint8_t>>& out);
+    void KeepForResend(const std::vector<uint8_t>& pk); // sender thread, for each packet sent
     void StopH264Sender();
     void VideoStats(int64_t now);
     void CalibrateColors();
@@ -356,6 +362,35 @@ private:
     bool h264_send_has_job = false, h264_send_quit = false;
     std::atomic<bool> h264_send_abort{false};
     int64_t h264_send_end_us = 0;     // when the frames handed over will all be out (estimate)
+    // H.264 packets sent again when the 3DS asks (LINK_VIDCAP_NACK): the last ones that went
+    // out, with their bytes (written by the sender thread, read by the input thread)
+    static constexpr uint32_t kResendRing = 512; // ~2 s of pictures (slot = seq % size)
+    struct ResendSlot {
+        bool valid = false;
+        uint32_t seq = 0, frame = 0;
+        int64_t sent_ms = 0;   // when it first went out
+        int64_t resent_ms = 0; // when it last went again (0: never)
+        uint8_t resends = 0;
+        uint16_t len = 0;
+        std::array<uint8_t, LINK_FRAME_MAX_BYTES> bytes{};
+    };
+    std::mutex resend_mutex;
+    std::vector<ResendSlot> resend_ring;      // (resend_mutex) kResendRing slots once used
+    int64_t resend_window_ms = 0;             // (resend_mutex) the limit: packets per 100 ms
+    uint32_t resend_window_n = 0;
+    // seqs sent again: their receipt is waited for instead of counting them lost at once
+    // (nack_mutex, its own: the input thread notes them before the buttons of the same
+    // moment, and must never wait for ProcessAcks, which holds video_mutex a while)
+    std::mutex nack_mutex;
+    static constexpr uint32_t kNackRing = 1024;
+    std::array<uint32_t, kNackRing> nacked_seq{};
+    std::array<int64_t, kNackRing> nacked_ms{};
+    std::atomic<bool> nack_3ds{false}; // the 3DS asks for lost packets (LINK_VIDCAP_NACK)
+    // statistics (10 s): requests, packets asked for, sent again, no longer kept (or too
+    // old), held back by the limit; of those sent again confirmed / still lost
+    std::atomic<uint32_t> stats_nacks{0}, stats_nack_seqs{0}, stats_resent{0}, stats_resent_old{0},
+        stats_resent_limited{0};
+    uint64_t stats_resent_ok = 0, stats_resent_lost = 0;
     // statistics (every 10 s): ms making the YUV picture, encoding, waiting for the sender
     double stats_conv_ms = 0, stats_enc_ms = 0, stats_wait_ms = 0, stats_enc_max_ms = 0;
     // the colours for the YUV picture, per RGB565 value (made anew when color_matrix changes)
@@ -529,6 +564,9 @@ private:
         uint16_t index = 0, parts = 0; // H.264 data packet: its place in the frame, of how many
     };
     std::deque<SentPacket> in_flight;
+    // H.264 packets the receipts showed missing but that went again: waiting for their
+    // receipt (picture's thread)
+    std::deque<SentPacket> nack_wait;
     uint32_t video_frame_id = 0;
     uint32_t video_seq = 0;
     uint32_t refresh_cursor = 0;
