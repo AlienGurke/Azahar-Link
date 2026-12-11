@@ -119,9 +119,19 @@ private:
     u64 latest_frame = 0;
     u32 latest_mode = 0;
 
+    // short black pictures (renderer thread only, see Submit): per screen (0 top, 1 bottom)
+    void NoteDark(const bool dark[2], const bool has[2], u64 frame, u32 mode);
+    bool dark_prev[2] = {false, false};
+    bool lit_seen[2] = {false, false};
+    u64 dark_since[2] = {0, 0};
+    u32 dark_mode = ~0u;
+
 public:
     /// Frames not read back because the GPU was still busy with earlier copies (for the log).
     std::atomic<u64> skipped{0};
+    /// For the log: a screen that went black for 1-4 emulated frames and came back (what
+    /// Azahar drew - the same picture as in its window). [0] top, [1] bottom.
+    std::atomic<u32> dark_flashes[2]{0, 0};
 };
 
 LinkCapture& GetLinkCapture();

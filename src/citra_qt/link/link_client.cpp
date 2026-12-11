@@ -4326,6 +4326,18 @@ void Client::VideoStats(int64_t now) {
         for (const std::string& h : VideoCore::GetLinkPacing().TakeHitches()) {
             Log("azahar: long refresh " + h);
         }
+        {
+            // a screen black for 1-4 frames in what Azahar drew (the picture for the 3DS is
+            // drawn the same way as the window's): from the game/emulation, not the window
+            auto& cap = VideoCore::GetLinkCapture();
+            const u32 top = cap.dark_flashes[0].exchange(0);
+            const u32 bottom = cap.dark_flashes[1].exchange(0);
+            if (top || bottom) {
+                Log(fmt::format("azahar: short black pictures (1-4 frames) drawn: top {}, "
+                                "bottom {}",
+                                top, bottom));
+            }
+        }
     }
     if (stats_frames > 0) {
         const double secs = span / 1000.0;

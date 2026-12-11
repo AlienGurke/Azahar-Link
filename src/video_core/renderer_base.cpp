@@ -298,6 +298,33 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
             dst[x] = static_cast<u16>(((p[r_off] >> 3) << 11) | ((p[1] >> 2) << 5) | (p[b_off] >> 3));
         }
     }
+    // (for the log) is each screen black - no channel above ~1/16
+    bool has[2] = {false, false};
+    bool dark[2] = {true, true};
+    {
+        constexpr u16 kLit = 0xF79E; // r >= 2/31, g >= 4/63, b >= 2/31
+        const auto region_dark = [&](u32 y0, u32 y1, u32 x0, u32 x1) {
+            u16 acc = 0;
+            for (u32 y = y0; y < y1 && y < height; y++) {
+                const u16* r = out.data() + static_cast<size_t>(y) * width;
+                for (u32 x = x0; x < x1 && x < width; x++) {
+                    acc |= r[x];
+                }
+            }
+            return (acc & kLit) == 0;
+        };
+        if (mode & ModeTop) {
+            has[0] = true;
+            dark[0] = region_dark(0, 240, 0, width);
+            if (height > 240) {
+                has[1] = true;
+                dark[1] = region_dark(240, height, 40, 40 + Width);
+            }
+        } else {
+            has[1] = true;
+            dark[1] = region_dark(0, height, 0, width);
+        }
+    }
     {
         std::scoped_lock lock{mutex};
         if (frame < latest_frame && latest_frame - frame < 1000) {
@@ -310,6 +337,39 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
         latest_mode = mode;
     }
     cv.notify_all();
+    NoteDark(dark, has, frame, mode);
+}
+
+// A screen black for at most 4 emulated frames between lit pictures: counted for the log (a
+// fade to black lasts longer). It is what Azahar drew, so it shows whether a black flash
+// comes from the game/emulation or only from presenting it in the window.
+void LinkCapture::NoteDark(const bool dark[2], const bool has[2], u64 frame, u32 mode) {
+    if (mode != dark_mode) {
+        dark_mode = mode;
+        for (int i = 0; i < 2; i++) {
+            dark_prev[i] = false;
+            lit_seen[i] = false;
+            dark_since[i] = 0;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (!has[i]) {
+            continue;
+        }
+        if (dark[i]) {
+            if (!dark_prev[i]) {
+                dark_since[i] = lit_seen[i] ? frame : 0;
+            }
+        } else {
+            if (dark_prev[i] && dark_since[i] != 0 && frame > dark_since[i] &&
+                frame - dark_since[i] <= 4) {
+                dark_flashes[i]++;
+            }
+            lit_seen[i] = true;
+            dark_since[i] = 0;
+        }
+        dark_prev[i] = dark[i];
+    }
 }
 
 bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
