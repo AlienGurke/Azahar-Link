@@ -107,6 +107,11 @@ public:
     /// client reacts without waiting for the next picture or the timeout.
     void Wake();
 
+    /// Any thread: the game ended - a picture of it not taken yet is never handed out, and
+    /// the frame count starts over (the next game's renderer counts from 0 again: its first
+    /// pictures are not taken for old ones).
+    void Forget();
+
 private:
     std::atomic_bool enabled{false};
     std::atomic<u32> mode{0};

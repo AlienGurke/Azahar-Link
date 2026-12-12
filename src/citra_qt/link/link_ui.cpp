@@ -605,6 +605,7 @@ void LinkUi::AfterShutdown(QWidget* parent) {
     // the 3DS hears at once that this game ended, and its last picture is not sent again.
     // (Poll only compared "running" now and then: a game started from the 3DS while another
     // ran - the same one again too - was never reported, and the 3DS kept waiting for it)
+    VideoCore::GetLinkCapture().Forget();
     Get().GameEnded();
     if (instance && instance->game_running) {
         instance->game_running = false;

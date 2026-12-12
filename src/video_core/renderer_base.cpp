@@ -447,6 +447,12 @@ void LinkCapture::NoteDark(const bool dark[2], const bool has[2], u64 frame, u32
     }
 }
 
+void LinkCapture::Forget() {
+    std::scoped_lock lock{mutex};
+    latest_fresh = false;
+    latest_frame = 0;
+}
+
 bool LinkCapture::Take(std::vector<u16>& rgb565, u64& seq, std::chrono::milliseconds timeout,
                        u64* frame, u32* mode) {
     std::unique_lock lock{mutex};
