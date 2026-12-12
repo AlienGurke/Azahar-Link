@@ -2755,13 +2755,23 @@ void Client::StopH264Sender() {
 // 3DS WiFi does not like bursts). Meanwhile the video thread makes the next frame.
 void Client::H264SendLoop() {
 #ifdef _WIN32
-    // the pacing sleeps below need 1 ms timer steps (Windows: 15.6 ms otherwise)
-    timeBeginPeriod(1);
-    struct EndPeriod {
-        ~EndPeriod() {
-            timeEndPeriod(1);
+    // The pacing sleeps below need fine steps (Windows sleeps in 15.6 ms steps otherwise).
+    // A high resolution timer of this thread's own - not timeBeginPeriod(1), which changes the
+    // timer of the whole Azahar process: since it came (10.12.) the game in Azahar's window
+    // went black or showed garbage for a frame now and then, its presenting timed differently.
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+    HANDLE pace_timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                               TIMER_ALL_ACCESS);
+    struct CloseTimer {
+        HANDLE h;
+        ~CloseTimer() {
+            if (h) {
+                CloseHandle(h);
+            }
         }
-    } end_period;
+    } close_timer{pace_timer};
 #endif
     for (;;) {
         std::vector<std::vector<uint8_t>> job;
@@ -2802,8 +2812,22 @@ void Client::H264SendLoop() {
             // sleep most of the gap (spinning all of it took a whole CPU core while a frame
             // went out), the last ~0.3 ms waiting closely
             const auto wake = due - std::chrono::microseconds(300);
-            if (std::chrono::steady_clock::now() < wake) {
+            const auto now_t = std::chrono::steady_clock::now();
+            if (now_t < wake) {
+#ifdef _WIN32
+                if (pace_timer) {
+                    LARGE_INTEGER rel; // negative: relative, in 100 ns
+                    rel.QuadPart = -static_cast<LONGLONG>(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(wake - now_t).count() / 100);
+                    if (SetWaitableTimer(pace_timer, &rel, 0, nullptr, nullptr, FALSE)) {
+                        WaitForSingleObject(pace_timer, INFINITE);
+                    }
+                } else {
+                    // (older Windows without such timers: only waited closely below)
+                }
+#else
                 std::this_thread::sleep_until(wake);
+#endif
             }
             while (std::chrono::steady_clock::now() < due && !h264_send_abort) {
                 std::this_thread::yield();
