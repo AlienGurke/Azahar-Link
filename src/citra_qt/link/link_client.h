@@ -595,6 +595,9 @@ private:
     std::mutex sock_mutex;                 // keeps the socket alive for ShutdownTcp
     std::atomic<intptr_t> tcp_live{-1};    // (sock_mutex) tcp_sock for ShutdownTcp
     std::atomic<bool> tcp_dead{false};     // the connection broke (the socket waits for CloseSockets)
+    // set by ShutdownTcp: a request waiting for the 3DS gives up within 100 ms (shutdown alone
+    // does not wake a wait on Windows - the play time exchange waited out its 20 s timeout)
+    std::atomic<bool> tcp_abort{false};
     std::atomic<int64_t> last_reply_ms{0}; // the 3DS last answered a request
     std::atomic<int64_t> last_input_at{0}; // ... last sent an input packet
     intptr_t udp_sock = -1;

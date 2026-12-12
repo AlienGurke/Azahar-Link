@@ -165,10 +165,28 @@ bool Resolve(const std::string& host, uint16_t port, sockaddr_in& out) {
     return true;
 }
 
-bool SendAll(sock_t s, const void* buf, size_t len, int timeout_ms = 5000) {
+// WaitSock in short slices, so the end of the connection (`abort`) does not wait for the
+// whole timeout: on Windows a shutdown() from another thread does not wake WSAPoll
+bool WaitSockAbort(sock_t s, int dir, int timeout_ms, const std::atomic<bool>* abort) {
+    if (!abort) {
+        return WaitSock(s, dir, timeout_ms);
+    }
+    for (int left = timeout_ms; left > 0; left -= 100) {
+        if (abort->load()) {
+            return false;
+        }
+        if (WaitSock(s, dir, std::min(left, 100))) {
+            return !abort->load();
+        }
+    }
+    return false;
+}
+
+bool SendAll(sock_t s, const void* buf, size_t len, int timeout_ms = 5000,
+             const std::atomic<bool>* abort = nullptr) {
     const char* p = static_cast<const char*>(buf);
     while (len > 0) {
-        if (!WaitSock(s, 1, timeout_ms)) {
+        if (!WaitSockAbort(s, 1, timeout_ms, abort)) {
             return false;
         }
         const int n = send(s, p, static_cast<int>(len), 0);
@@ -181,10 +199,11 @@ bool SendAll(sock_t s, const void* buf, size_t len, int timeout_ms = 5000) {
     return true;
 }
 
-bool RecvAll(sock_t s, void* buf, size_t len, int timeout_ms = 10000) {
+bool RecvAll(sock_t s, void* buf, size_t len, int timeout_ms = 10000,
+             const std::atomic<bool>* abort = nullptr) {
     char* p = static_cast<char*>(buf);
     while (len > 0) {
-        if (!WaitSock(s, 0, timeout_ms)) {
+        if (!WaitSockAbort(s, 0, timeout_ms, abort)) {
             return false;
         }
         const int n = recv(s, p, static_cast<int>(len), 0);
@@ -894,6 +913,7 @@ void Client::WantLinkTurbo(bool on, bool mute) {
 }
 
 void Client::ShutdownTcp() {
+    tcp_abort = true; // (before the shutdown: a wait woken by it sees the flag)
     std::scoped_lock lock{sock_mutex};
     const intptr_t s = tcp_live.load();
     if (s != -1) {
@@ -1205,7 +1225,7 @@ int Client::TryRequest(uint16_t cmd, const void* payload, uint32_t len, uint16_t
 
 bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint16_t& status,
                            std::vector<uint8_t>* out, int timeout_ms) {
-    if (tcp_sock == -1 || tcp_dead) {
+    if (tcp_sock == -1 || tcp_dead || tcp_abort) {
         return false;
     }
     const sock_t s = static_cast<sock_t>(tcp_sock);
@@ -1215,7 +1235,8 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
     h.cmd = cmd;
     h.seq = seq++;
     h.len = len;
-    bool ok = SendAll(s, &h, sizeof(h)) && (len == 0 || SendAll(s, payload, len));
+    bool ok = SendAll(s, &h, sizeof(h), 5000, &tcp_abort) &&
+              (len == 0 || SendAll(s, payload, len, 5000, &tcp_abort));
     if (ok) {
         LinkHeader r = {};
         // asking for events is answered at once: a silent 3DS (closed, asleep,
@@ -1226,11 +1247,11 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
                          : (cmd == LINK_CMD_POLLEVENT || cmd == LINK_CMD_PING) ? 4000
                          : cmd == LINK_CMD_HELLO                                ? 3000
                                                                                  : 30000;
-        ok = RecvAll(s, &r, sizeof(r), wait) && r.magic == LINK_MAGIC && r.seq == h.seq &&
+        ok = RecvAll(s, &r, sizeof(r), wait, &tcp_abort) && r.magic == LINK_MAGIC && r.seq == h.seq &&
              r.cmd == (cmd | LINK_RESP) && r.len <= LINK_MAX_PAYLOAD;
         if (ok) {
             std::vector<uint8_t> tmp(r.len);
-            ok = r.len == 0 || RecvAll(s, tmp.data(), r.len, std::min(wait, 10000));
+            ok = r.len == 0 || RecvAll(s, tmp.data(), r.len, std::min(wait, 10000), &tcp_abort);
             if (ok) {
                 last_reply_ms = NowMs();
                 status = r.status;
@@ -1863,6 +1884,16 @@ void Client::Worker(std::string host) {
     bool ever_connected = false;
     int port_index = 0;      // which of the LINK_TCP_PORTS
     int failed_tries = 0; // no answer in a row (after ~10 s: say why that may be, once)
+    // after a connection ended because the 3DS was closed or lost: knock fast for a minute
+    // (it is back within seconds of being opened, and its socket restarts come 4 s apart -
+    // a knock every 2 s with 1.5 s waits, one port after the other, often missed them)
+    constexpr int64_t kFastKnockMs = 60000;
+    int64_t fast_until = 0; // knock fast until then (NowMs)
+    int64_t lost_at = 0;    // the connection ended (0: not reconnecting after a loss)
+    int knock_tries = 0;    // tries since then
+    int64_t first_answer_at = 0; // the 3DS first answered a knock after that (even "refused")
+    unsigned fast_step = 0;
+    bool fast = false;      // this try is a fast one
     // no connection or no greeting on this port: the next port, and after a few tries in a
     // row a hint why the 3DS may not answer
     const auto no_answer = [&] {
@@ -1891,9 +1922,15 @@ void Client::Worker(std::string host) {
             std::scoped_lock lock{msg_mutex};
             connect_hint = same_net ? Text("status_no_answer") : Text("status_no_answer_net");
         }
-        // try again soon: after the 3DS woke up, every second counts
-        for (int i = 0; i < 5 && !stop_requested; i++) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // try again soon: after the 3DS woke up, every second counts (fast knocking: 200 ms)
+        if (fast) {
+            for (int i = 0; i < 4 && !stop_requested; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        } else {
+            for (int i = 0; i < 5 && !stop_requested; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
         }
     };
     while (!stop_requested) {
@@ -1902,6 +1939,29 @@ void Client::Worker(std::string host) {
         // --- TCP connect (non-blocking with a timeout) ---
         // the 3DS takes the first free of LINK_TCP_PORTS (one can stay taken ~60 s after the
         // app ended): the last one that worked first, then the others in turn
+        // Fast knocking: the 3DS listens on the first free port, after a restart of its socket
+        // service nearly always the first one - that one every other try (0 1 0 2 ...)
+        fast = lost_at != 0 && NowMs() < fast_until;
+        if (fast) {
+            static constexpr int kFastPorts[4] = {0, 1, 0, 2};
+            port_index = kFastPorts[fast_step++ % 4] % LINK_TCP_PORTS;
+            // and a datagram to its input port: the 3DS counts anything that reaches it as a
+            // sign that its socket service works again (it then does not restart it under a
+            // connection being made); its check log shows which came first. Not a hello: that
+            // would make the 3DS send its buttons to this throwaway socket
+            const sock_t ks = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+            if (ks != static_cast<sock_t>(-1)) {
+                sockaddr_in ka = tcp_addr;
+                ka.sin_port = htons(LINK_UDP_PORT);
+                const uint32_t knock = 0;
+                sendto(ks, reinterpret_cast<const char*>(&knock), sizeof(knock), 0,
+                       reinterpret_cast<sockaddr*>(&ka), sizeof(ka));
+                closesock(ks);
+            }
+        }
+        if (lost_at) {
+            knock_tries++;
+        }
         tcp_addr.sin_port = htons(static_cast<uint16_t>(LINK_TCP_PORT + port_index));
         sock_t ts = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (ts == static_cast<sock_t>(-1)) {
@@ -1910,12 +1970,22 @@ void Client::Worker(std::string host) {
         }
         SetNonBlocking(ts, true);
         connect(ts, reinterpret_cast<sockaddr*>(&tcp_addr), sizeof(tcp_addr));
-        bool ok = WaitSock(ts, 1, 1500); // a 3DS in the same WiFi answers far quicker
+        // a 3DS in the same WiFi answers far quicker (a few ms; a closed port: refused at once)
+        bool ok = WaitSock(ts, 1, fast ? 450 : 1500);
         if (ok) {
             int err = 0;
             socklen_t elen = sizeof(err);
             getsockopt(ts, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &elen);
             ok = err == 0;
+#ifdef _WIN32
+            const bool refused = err == WSAECONNREFUSED;
+#else
+            const bool refused = err == ECONNREFUSED;
+#endif
+            // (refused: the 3DS is awake and answers, only not on this port)
+            if (lost_at && !first_answer_at && (ok || refused)) {
+                first_answer_at = NowMs();
+            }
         }
         if (!ok) {
             closesock(ts);
@@ -1929,6 +1999,7 @@ void Client::Worker(std::string host) {
             tcp_sock = static_cast<intptr_t>(ts);
             tcp_live = static_cast<intptr_t>(ts);
             tcp_dead = false;
+            tcp_abort = false; // (a Disconnect meanwhile: stop_requested, just below)
         }
         if (stop_requested) {
             CloseSockets(); // (Disconnect came between connect and now)
@@ -2101,6 +2172,17 @@ void Client::Worker(std::string host) {
         ever_connected = true;
         failed_tries = 0;
         connection_count++;
+        if (lost_at) {
+            const int64_t now = NowMs();
+            Log(fmt::format("connected again after {:.1f} s, {} tries (the 3DS first answered {:.1f} s "
+                            "before; {} knocking)",
+                            (now - lost_at) / 1000.0, knock_tries,
+                            first_answer_at ? (now - first_answer_at) / 1000.0 : 0.0,
+                            now < fast_until ? "fast" : "slow"));
+            lost_at = 0;
+            first_answer_at = 0;
+            knock_tries = 0;
+        }
         {
             // the settings the 3DS needs (closing it: sleep, or keep the game running; the
             // time jump it shows; the PC's time for "clock from the PC")
@@ -2476,6 +2558,14 @@ void Client::Worker(std::string host) {
                         lost_silent ? "no sign of life from the 3DS for 3 s" : "lost",
                         join_s > 1.0 ? fmt::format(", its threads took {:.1f} s to end", join_s) : ""));
         failed_tries = 0;
+        if (!stop_requested) {
+            // closed or lost: fast knocking for a while, timed from here
+            lost_at = NowMs();
+            fast_until = lost_at + kFastKnockMs;
+            knock_tries = 0;
+            first_answer_at = 0;
+            fast_step = 0;
+        }
 
         have_video_addr = false;
         CloseSockets();
