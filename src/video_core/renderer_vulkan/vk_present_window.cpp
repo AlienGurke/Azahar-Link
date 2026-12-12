@@ -11,6 +11,7 @@
 #include "video_core/renderer_vulkan/vk_present_window.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
+#include "video_core/renderer_base.h"
 #include "vk_platform.h"
 
 #include <vk_mem_alloc.h>
@@ -382,6 +383,10 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         std::scoped_lock submit_lock{scheduler.submit_mutex};
         graphics_queue.waitIdle();
         swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
+        // 3DS Link log: a frame of the window can go black when this happens
+        VideoCore::GetLinkPacing().Event(VideoCore::LinkPacing::EvSwapchain,
+                                         std::to_string(frame->width) + "x" +
+                                             std::to_string(frame->height));
     };
 
 #ifndef ANDROID

@@ -17,6 +17,7 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_base.h"
 #include "video_core/texture/texture_decode.h"
 
 namespace Vulkan {
@@ -490,6 +491,8 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
 
     const bool wait_built = !async_shaders || regs.pipeline.num_vertices <= 6;
     if (!pipeline_cache.BindPipeline(pipeline_info, wait_built)) {
+        // (3DS Link log: a drawing missing from this frame)
+        VideoCore::GetLinkPacing().Event(VideoCore::LinkPacing::EvDrawSkipped);
         return true;
     }
 

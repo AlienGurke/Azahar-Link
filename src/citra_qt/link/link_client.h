@@ -534,6 +534,7 @@ private:
     std::atomic<int> slider{0};           // the 3D slider of the 3DS, 0-255
     bool stereo_on = false;               // ... is up (with hysteresis, see VideoWorker)
     int64_t stereo_since_ms = 0;
+    bool game_3d_told = false;            // the game was last given a slider above 0 (log)
     std::atomic<bool> video_resync{true}; // resend everything (new connection)
     /// What the 3DS of a new connection can do (LINK_CMD_VIDEOCAPS): written by the
     /// connection thread under video_mutex, taken over by the picture's thread before it

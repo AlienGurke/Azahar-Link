@@ -2577,8 +2577,24 @@ void Client::VideoWorker() {
                                        : LinkCapture::ModeTop |
                                              (stereo_on ? LinkCapture::ModeStereo : 0) |
                                              (bottom_off ? LinkCapture::ModeNoBottom : 0);
-            // the game draws 3D as the slider of the real 3DS says (else as set in Azahar)
-            Service::HID::LinkController::SetSlider(top ? (sl * 100 + 127) / 255 : -1);
+            // the game draws 3D as the slider of the real 3DS says (else as set in Azahar) -
+            // but only while the 3D picture really goes to the 3DS (the same 0.3 s decision as
+            // above): the raw slider made the game draw both eyes whenever it was above 0 -
+            // also low on the slider, where the 3DS shows the picture flat, and for every
+            // flicker of the slider's reading around its bottom, each time switching the game
+            // between drawing in 2D and in 3D. With the top screen in 2D the game draws 2D
+            const int game_slider =
+                !top ? -1 : stereo_on ? std::max(1, (sl * 100 + 127) / 255) : 0;
+            Service::HID::LinkController::SetSlider(game_slider);
+            {
+                const bool game_3d = game_slider > 0;
+                if (game_3d != game_3d_told) {
+                    game_3d_told = game_3d;
+                    VideoCore::GetLinkPacing().Event(VideoCore::LinkPacing::EvGame3D,
+                                                     game_3d ? "up: the game draws 3D"
+                                                             : "down: the game draws 2D");
+                }
+            }
             if (VideoCore::GetLinkCapture().Mode() != mode) {
                 VideoCore::GetLinkCapture().SetMode(mode);
                 Log(!top ? "video: only the bottom screen goes to the 3DS"
@@ -4349,6 +4365,25 @@ void Client::VideoStats(int64_t now) {
         }
         for (const std::string& h : VideoCore::GetLinkPacing().TakeHitches()) {
             Log("azahar: long refresh " + h);
+        }
+        {
+            // rare things that can make a single frame wrong (see LinkPacing::Event), with
+            // their clock time - to match a flash seen in Azahar's window
+            using P = VideoCore::LinkPacing;
+            const auto n = VideoCore::GetLinkPacing().TakeEventCounts();
+            const std::vector<std::string> ev = VideoCore::GetLinkPacing().TakeEvents();
+            if (!ev.empty()) {
+                Log(fmt::format(
+                    "azahar: single frames - drawings left out (pipeline still compiling) {}, "
+                    "screen filled with one colour by the game top {} bottom {}, no picture "
+                    "for a screen {}, window swapchain made anew {}, black for 1-4 frames drawn "
+                    "top {} bottom {}, game's 3D switched {}",
+                    n[P::EvDrawSkipped], n[P::EvFillTop], n[P::EvFillBottom], n[P::EvNoDisplay],
+                    n[P::EvSwapchain], n[P::EvDarkTop], n[P::EvDarkBottom], n[P::EvGame3D]));
+                for (const std::string& e : ev) {
+                    Log("azahar: at " + e);
+                }
+            }
         }
         {
             // a screen black for 1-4 frames in what Azahar drew (the picture for the 3DS is

@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -213,6 +214,25 @@ public:
     /// Lines about single refreshes that took long (at most 30 since the last call).
     std::vector<std::string> TakeHitches();
 
+    /// Rare things that can make the picture wrong for a frame, each with the clock time (to
+    /// match a flash seen in the window): any thread. `key` counts them for the 10-s line;
+    /// the same key within the same refresh is noted once.
+    enum EventKind {
+        EvDrawSkipped = 0, // the game's drawings left out: their pipeline was still compiling
+        EvFillTop,         // the game filled the top screen with one colour (LCD fill)
+        EvFillBottom,      // ... the bottom screen
+        EvNoDisplay,       // no picture found for a screen (the renderer drew its old texture)
+        EvSwapchain,       // the window's swapchain was made anew
+        EvDarkTop,         // top screen black for 1-4 frames in what Azahar drew
+        EvDarkBottom,      // ... bottom screen
+        EvGame3D,          // the game was told the 3D slider went up/down (stereo on/off)
+        EvCount
+    };
+    void Event(EventKind kind, const std::string& detail = {});
+    /// counts since the last call (per EventKind) and the lines with times (at most 40)
+    std::array<u64, EvCount> TakeEventCounts();
+    std::vector<std::string> TakeEvents();
+
 private:
     using Clock = std::chrono::steady_clock;
     std::mutex mutex;
@@ -229,6 +249,11 @@ private:
     std::string f_slowest;
     std::vector<std::string> hitches;
     u64 hitches_dropped = 0;
+    std::array<u64, EvCount> ev_counts{};
+    std::array<u64, EvCount> ev_last_vblank{}; // (once per refresh and kind in the lines)
+    u64 vblank_no = 0;
+    std::vector<std::string> events;
+    u64 events_dropped = 0;
     Clock::time_point since{}, last_vblank{}, last_present{}, second_start{};
     u64 second_vblanks = 0;
     int last_k = 0;

@@ -173,6 +173,19 @@ void RendererVulkan::PrepareRendertarget() {
         auto& texture = screen_infos[i].texture;
 
         const auto color_fill = fb_id == 0 ? regs_lcd.color_fill_top : regs_lcd.color_fill_bottom;
+        if (i != 1) {
+            // 3DS Link log: when the game starts filling a screen with one colour (a black
+            // frame in the window could be the game's own)
+            static std::array<bool, 2> fill_was{};
+            if (color_fill.is_enabled && !fill_was[fb_id]) {
+                const auto c = color_fill.AsVector();
+                VideoCore::GetLinkPacing().Event(
+                    fb_id == 0 ? VideoCore::LinkPacing::EvFillTop
+                               : VideoCore::LinkPacing::EvFillBottom,
+                    fmt::format("colour {},{},{}", c.r(), c.g(), c.b()));
+            }
+            fill_was[fb_id] = color_fill.is_enabled;
+        }
         if (color_fill.is_enabled) {
             screen_infos[i].image_view = texture.image_view;
             FillScreen(color_fill.AsVector(), texture);
@@ -296,6 +309,9 @@ void RendererVulkan::LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuff
         // Reset the screen info's display texture to its own permanent texture
         screen_info.image_view = screen_info.texture.image_view;
         screen_info.texcoords = {0.f, 0.f, 1.f, 1.f};
+        VideoCore::GetLinkPacing().Event(VideoCore::LinkPacing::EvNoDisplay,
+                                         fmt::format("{:08X}{}", framebuffer_addr,
+                                                     right_eye ? ", right eye" : ""));
 
         ASSERT(false);
     }

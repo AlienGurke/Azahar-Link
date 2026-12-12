@@ -26,6 +26,74 @@ LinkPacing& GetLinkPacing() {
     return pacing;
 }
 
+namespace {
+// the clock time as HH:MM:SS.mmm (to match a moment seen on the screen)
+std::string WallClock() {
+    const auto wall = std::chrono::system_clock::now();
+    const std::time_t t = std::chrono::system_clock::to_time_t(wall);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    const int ms = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(wall.time_since_epoch()).count() %
+        1000);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d.%03d", tm.tm_hour, tm.tm_min, tm.tm_sec, ms);
+    return buf;
+}
+
+constexpr const char* kEventNames[LinkPacing::EvCount] = {
+    "drawings left out (pipeline still compiling)",
+    "top screen filled with one colour by the game",
+    "bottom screen filled with one colour by the game",
+    "no picture found for a screen (old texture shown)",
+    "window swapchain made anew",
+    "top screen black for 1-4 frames in what Azahar drew",
+    "bottom screen black for 1-4 frames in what Azahar drew",
+    "the game's 3D slider",
+};
+} // namespace
+
+void LinkPacing::Event(EventKind kind, const std::string& detail) {
+    std::scoped_lock lock{mutex};
+    ev_counts[kind]++;
+    // once per refresh and kind in the lines (a left-out drawing comes in dozens at once)
+    if (ev_last_vblank[kind] == vblank_no + 1) {
+        return;
+    }
+    ev_last_vblank[kind] = vblank_no + 1;
+    if (events.size() >= 40) {
+        events_dropped++;
+        return;
+    }
+    std::string line = WallClock() + " " + kEventNames[kind];
+    if (!detail.empty()) {
+        line += " (" + detail + ")";
+    }
+    events.push_back(std::move(line));
+}
+
+std::array<u64, LinkPacing::EvCount> LinkPacing::TakeEventCounts() {
+    std::scoped_lock lock{mutex};
+    const auto out = ev_counts;
+    ev_counts = {};
+    return out;
+}
+
+std::vector<std::string> LinkPacing::TakeEvents() {
+    std::scoped_lock lock{mutex};
+    std::vector<std::string> out = std::move(events);
+    events.clear();
+    if (events_dropped > 0) {
+        out.push_back(std::to_string(events_dropped) + " more");
+        events_dropped = 0;
+    }
+    return out;
+}
+
 void LinkPacing::Limiter(double ms) {
     std::scoped_lock lock{mutex};
     limiter_cur += ms;
@@ -168,6 +236,7 @@ void LinkPacing::VBlank(double swap_total_ms) {
     f_call_ms = f_file_ms = f_slowest_ms = 0;
     f_slowest.clear();
     last_vblank = now;
+    vblank_no++;
     second_vblanks++;
     const double sec = std::chrono::duration<double>(now - second_start).count();
     if (sec >= 1.0) {
@@ -364,6 +433,8 @@ void LinkCapture::NoteDark(const bool dark[2], const bool has[2], u64 frame, u32
             if (dark_prev[i] && dark_since[i] != 0 && frame > dark_since[i] &&
                 frame - dark_since[i] <= 4) {
                 dark_flashes[i]++;
+                GetLinkPacing().Event(i == 0 ? LinkPacing::EvDarkTop : LinkPacing::EvDarkBottom,
+                                      std::to_string(frame - dark_since[i]) + " frames");
             }
             lit_seen[i] = true;
             dark_since[i] = 0;
