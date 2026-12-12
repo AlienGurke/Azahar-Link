@@ -4699,6 +4699,18 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     if (frame.size() != static_cast<size_t>(CaptureMode::WidthOf(mode) * CaptureMode::HeightOf(mode))) {
         return;
     }
+    // At most 60 pictures a second: the 3DS shows no more. Fast forward of a 60 fps game would
+    // make up to 120 a second (in melonDS-Link 90 a second choked the WiFi, 12.12.: 16 % lost,
+    // key frames, the picture 0.5 s behind). The newest picture goes later instead (dirty).
+    {
+        static int64_t last_send_ms = 0;
+        const int64_t t = static_cast<int64_t>(NowMs());
+        if (!h264_force_key && last_send_ms && t - last_send_ms < 14 && t >= last_send_ms) {
+            h264_dirty = true;
+            return;
+        }
+        last_send_ms = t;
+    }
     // with the top screen: sharper / balanced / smoother (how coarse, effort; the rate: see
     // H264RateMax)
     static constexpr int kTopQp[3] = {30, 34, 40};
