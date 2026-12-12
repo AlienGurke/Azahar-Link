@@ -14,7 +14,7 @@
 
 namespace Link {
 
-/// A black box with a few lines of text.
+/// A few lines of text with a thin black outline (only the letters cover the picture).
 class OsdBox : public QWidget {
 public:
     explicit OsdBox(QWidget* parent);

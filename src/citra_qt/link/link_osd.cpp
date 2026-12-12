@@ -4,9 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <QBitmap>
 #include <QDateTime>
 #include <QFontMetrics>
 #include <QPainter>
+#include <QPainterPath>
 #include "citra_qt/link/link_osd.h"
 
 namespace Link {
@@ -15,6 +17,7 @@ namespace {
 constexpr int kMargin = 10;  // from the edges of the picture
 constexpr int kPadding = 6;  // inside the box
 constexpr int kMessageMs = 5000;
+constexpr int kOutline = 2; // black around the letters, so they read on any picture
 
 // native, so it lies on top of the render widget (itself a native window: OpenGL/Vulkan)
 void MakeOverlay(QWidget* w) {
@@ -41,20 +44,50 @@ void OsdBox::SetLines(const QStringList& new_lines, QColor new_color) {
     }
     lines = new_lines;
     color = new_color;
-    const QFontMetrics fm(font());
+    // The size from the widget's own font metrics (its screen's DPI, the font after
+    // polishing): measured with a bare QFontMetrics(font()) the box came out too short on a
+    // scaled screen and cut the end of the line off (the IP address, 12.12.).
+    ensurePolished();
+    const QFontMetrics fm = fontMetrics();
     int w = 0;
     for (const QString& l : lines) {
         w = std::max(w, fm.horizontalAdvance(l));
     }
-    resize(w + 2 * kPadding, static_cast<int>(lines.size()) * fm.height() + 2 * kPadding);
+    resize(w + 2 * kPadding + 2, static_cast<int>(lines.size()) * fm.height() + 2 * kPadding);
+    // No box: only the letters and a thin black outline around them are shown, the game
+    // stays visible in between (a native window cannot be half transparent over the
+    // picture, but it can have the shape of its text)
+    if (lines.isEmpty()) {
+        clearMask();
+    } else {
+        QPainterPath path;
+        int y = kPadding + fm.ascent();
+        for (const QString& l : lines) {
+            path.addText(kPadding, y, font(), l);
+            y += fm.height();
+        }
+        QBitmap mask(size());
+        mask.fill(Qt::color0);
+        QPainter mp(&mask);
+        QPen pen(Qt::color1, kOutline * 2);
+        pen.setJoinStyle(Qt::RoundJoin);
+        mp.setPen(pen);
+        mp.setBrush(Qt::color1);
+        mp.drawPath(path);
+        mp.end();
+        setMask(mask);
+    }
     update();
 }
 
 void OsdBox::paintEvent(QPaintEvent*) {
     QPainter p(this);
-    p.fillRect(rect(), Qt::black); // black: nothing lit on an OLED around the text
+    p.fillRect(rect(), Qt::black); // black: the outline (nothing lit on an OLED around it)
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
     p.setPen(color);
-    const QFontMetrics fm(font());
+    p.setFont(font());
+    const QFontMetrics fm = fontMetrics();
     int y = kPadding + fm.ascent();
     for (const QString& l : lines) {
         p.drawText(kPadding, y, l);
