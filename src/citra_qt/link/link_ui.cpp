@@ -602,6 +602,15 @@ u64 LinkUi::loaded_program_id = 0;
 u64 LinkUi::loaded_extdata_id = 0;
 
 void LinkUi::AfterShutdown(QWidget* parent) {
+    // the 3DS hears at once that this game ended, and its last picture is not sent again.
+    // (Poll only compared "running" now and then: a game started from the 3DS while another
+    // ran - the same one again too - was never reported, and the 3DS kept waiting for it)
+    Get().GameEnded();
+    if (instance && instance->game_running) {
+        instance->game_running = false;
+        instance->game_title.clear();
+        Get().SetGameName("");
+    }
     if (instance) {
         instance->FinishLiveWrite(); // a write while playing must be done first
         // a time jump is still on: before playing on the 3DS, undo it / remove the lock

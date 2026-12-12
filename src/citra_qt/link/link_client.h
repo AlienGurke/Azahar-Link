@@ -141,6 +141,13 @@ public:
     /// The 3DS wants a backup back: path, index in the list sent with `token`; once.
     bool TakeRestoreRequest(std::string& path, int& index, uint32_t& token);
 
+    /// The game ended (also right before another one starts): the picture thread forgets its
+    /// last picture, so it never sends it again (a key frame asked for while the next game
+    /// loads went out with the old game's picture).
+    void GameEnded() {
+        video_game_ended = true;
+    }
+
     /// A pick from the 3DS did not start a game (cancelled or failed): the 3DS stops waiting.
     void LaunchFailed() {
         launch_failed = true;
@@ -481,6 +488,7 @@ private:
     std::string game_name;
     std::atomic<bool> session_dirty{false}; // the 3DS does not know the game yet
     std::atomic<bool> launch_failed{false};
+    std::atomic<bool> video_game_ended{false}; // see GameEnded
     std::mutex library_mutex;
     std::string library_text;
     std::atomic<bool> library_dirty{false};

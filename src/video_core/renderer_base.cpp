@@ -396,8 +396,12 @@ void LinkCapture::Submit(const void* pixels, u32 width, u32 height, bool bgra, b
     }
     {
         std::scoped_lock lock{mutex};
-        if (frame < latest_frame && latest_frame - frame < 1000) {
-            return; // an older picture than the one handed over already
+        // an older picture than the one handed over already (the readbacks finish a few frames
+        // apart at most). Far back is a new game: its renderer counts from 0 again - dropping
+        // everything up to 1000 frames back kept the 3DS on the last picture of the game
+        // before for up to 16 s when the one before had run less than that
+        if (frame < latest_frame && latest_frame - frame < 8) {
+            return;
         }
         std::swap(latest, out); // the older picture's buffer is the next spare one
         latest_fresh = true;

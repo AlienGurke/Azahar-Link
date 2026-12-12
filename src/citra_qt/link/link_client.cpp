@@ -2595,7 +2595,7 @@ void Client::VideoWorker() {
     while (!stop_requested) {
         u64 emu_frame = 0;
         const u64 prev_seq = frame_seq;
-        const bool got_frame = VideoCore::GetLinkCapture().Take(
+        bool got_frame = VideoCore::GetLinkCapture().Take(
             frame, frame_seq, std::chrono::milliseconds(30), &emu_frame, &frame_mode);
         if (got_frame && prev_seq != 0 && frame_seq > prev_seq + 1 && frame_seq - prev_seq < 100) {
             stats_skipped += frame_seq - prev_seq - 1; // came while the last one went out
@@ -2607,6 +2607,14 @@ void Client::VideoWorker() {
                                                         (4481136.0 / 268111856.0) * 1000.0) &
                                   0x7FFFFFFFu;
             emu_clock_off = static_cast<uint32_t>(NowMs()) - made;
+        }
+        if (video_game_ended.exchange(false)) {
+            // the game ended: its last picture is never sent again (a picture taken just now
+            // may still be its last one - it is dropped too; the next game's come anew)
+            last_frame.clear();
+            got_frame = false;
+            h264_dirty = false;
+            tile_held = false;
         }
         // (the address first: once it is set, the capabilities of its connection are there)
         const bool addr = have_video_addr;
