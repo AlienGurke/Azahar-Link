@@ -414,8 +414,8 @@ std::string Language() {
     "- HOME in the menu: the HOME Menu of the 3DS; HOME there brings the app back (wait a moment before pressing HOME again)\n" \
     "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
     "- Hold up/down: moves quickly through lists and menus\n" \
-    "- 3DS game list: the games of Azahar's game list; \"3DS\" = also installed on this 3DS\n" \
-    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload\n" \
+    "- 3DS game list: the games installed on this 3DS and those of Azahar's game list; \"PC\" = in Azahar's game list (can be started), grey = only on this 3DS\n" \
+    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload; favourites at the top, and in both parts what is on the PC first\n" \
     "- Picking the game that runs only goes back to it - it is never restarted\n" \
     "- ZL + ZR together: fast forward (the game gets neither button then)\n" \
     "- melonDS and Azahar can both be connected; the game you play decides which one gets the buttons\n" \
@@ -449,8 +449,8 @@ std::string Language() {
     "- HOME im Menü: HOME-Menü des 3DS; HOME dort holt die App zurück (danach einen Moment warten, bevor du wieder HOME drückst)\n" \
     "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
     "- Steuerkreuz hoch/runter halten: läuft schnell durch Listen und Menüs\n" \
-    "- Spieleliste 3DS: die Spiele aus Azahars Spieleliste; „3DS“ = auch auf diesem 3DS installiert\n" \
-    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden\n" \
+    "- Spieleliste 3DS: die auf diesem 3DS installierten Spiele und die aus Azahars Spieleliste; „PC“ = in Azahars Spieleliste (startbar), grau = nur auf diesem 3DS\n" \
+    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden; Favoriten oben, und in beiden Teilen zuerst, was am PC ist\n" \
     "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n" \
     "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten)\n" \
     "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, bestimmt, wer die Tasten bekommt\n" \
