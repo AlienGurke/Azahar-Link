@@ -441,6 +441,7 @@ std::string Language() {
     "- Language, Debug (write log; complete only once Azahar is closed)\n" \
     "# Good to know\n" \
     "- Graphics: Vulkan rather than OpenGL (Emulation > Configure... > Graphics > Graphics API) - with OpenGL the outlines are shifted in some games, e.g. Pokemon Rumble World\n" \
+    "- Sharper picture: Emulation > Configure... > Graphics > Enhancements > raise the Internal Resolution; the Texture Filter xBRZ also smooths edges in the textures\n" \
     "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > Enable audio stretching\n" \
     "- Screenshots from the 3DS menu are Azahar's own, in its resolution; they go to the Screenshots folder\n" \
     "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n"
@@ -477,6 +478,7 @@ std::string Language() {
     "- Sprache, Debug (Log schreiben; vollständig erst, wenn Azahar geschlossen ist)\n" \
     "# Gut zu wissen\n" \
     "- Grafik: Vulkan statt OpenGL (Emulation > Konfigurieren... > Grafik > Grafik-API) – mit OpenGL sind in manchen Spielen die Umrisse verschoben, z. B. in Pokémon Rumble World\n" \
+    "- Schärferes Bild: Emulation > Konfigurieren... > Grafik > Verbesserungen > Interne Auflösung erhöhen; der Texturenfilter xBRZ glättet zusätzlich Kanten in den Texturen\n" \
     "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > Konfigurieren... > Ton > Audiodehnung aktivieren\n" \
     "- Screenshots vom 3DS-Menü aus macht Azahar in seiner Auflösung; sie landen im Ordner Screenshots\n" \
     "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft danach einfach weiter\n"
