@@ -92,7 +92,11 @@ void CollectGames(QStandardItem* parent, std::set<QString>& seen, std::string& o
             continue;
         }
         const QString path = item->data(GameListItemPath::FullPathRole).toString();
-        if (!path.isEmpty() && !seen.count(path)) {
+        // an encrypted game cannot run in Azahar: not in the 3DS list (if it is installed on
+        // the 3DS, it shows there as "only on this 3DS")
+        const bool encrypted = item->data(GameListItemPath::TitleRole).toString() ==
+                               QObject::tr("Unsupported encrypted application");
+        if (!path.isEmpty() && !seen.count(path) && !encrypted) {
             seen.insert(path);
             const u64 tid = item->data(GameListItemPath::ProgramIdRole).toULongLong();
             QString name = item->data(GameListItemPath::TitleRole).toString();
