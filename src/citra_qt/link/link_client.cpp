@@ -411,7 +411,7 @@ std::string Language() {
 #define HELP_EN \
     "# On the 3DS\n" \
     "- HOME: 3DS Link menu (shows only what fits; the game gets no button of it) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom picture on/off, top picture on/off/off (dark), bottom/top DS size, picture timing, picture glitches · 3DS: battery/WiFi at the top, sound while fast forwarding, pause the game in the menu · clock, play time, language, quit the app\n" \
-    "- HOME in the menu: the HOME Menu of the 3DS\n" \
+    "- HOME in the menu: the HOME Menu of the 3DS; HOME there brings the app back (wait a moment before pressing HOME again)\n" \
     "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
     "- Hold up/down: moves quickly through lists and menus\n" \
     "- 3DS game list: the games of Azahar's game list; \"3DS\" = also installed on this 3DS\n" \
@@ -419,7 +419,7 @@ std::string Language() {
     "- Picking the game that runs only goes back to it - it is never restarted\n" \
     "- ZL + ZR together: fast forward (the game gets neither button then)\n" \
     "- melonDS and Azahar can both be connected; the game you play decides which one gets the buttons\n" \
-    "- Closing the 3DS pauses the game (setting); after opening it continues by itself\n" \
+    "- Closing the 3DS pauses the game (setting); after opening it continues by itself - in the same emulator, where you left off\n" \
     "# Picture on the 3DS\n" \
     "- Both screens come from the PC, the top one in 3D too (3D slider)\n" \
     "- Method: video (H.264, New 3DS only, smoother) or tiles (any 3DS, without loss)\n" \
@@ -429,24 +429,24 @@ std::string Language() {
     "- Put a backup back: 3DS menu \"Save backups\"\n" \
     "# In Azahar (menu 3DS Link)\n" \
     "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n" \
-    "- Open folder: Backups, Screenshots, Debug, Play time (in Azahar's user folder, Azahar-Link)\n" \
+    "- Open folder: Backups, Screenshots, Debug (in Azahar's user folder, Azahar-Link); Play time (%APPDATA%\\3DS-Link, shared with melonDS)\n" \
     "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is closed; screen black while it is closed; keyboard and controllers of the PC\n" \
     "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts)\n" \
     "- Clock: time jump by days (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
     "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n" \
     "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window)\n" \
     "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept\n" \
-    "- Play time: open the dashboard, record play time on this PC, send it to the 3DS\n" \
+    "- Play time: open the dashboard, record play time on this PC, send it to the 3DS; while the 3DS notes the game in its Activity Log (setting on the 3DS), this PC does not count it again\n" \
     "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n" \
-    "- Language, Debug (write log)\n" \
+    "- Language, Debug (write log; complete only once Azahar is closed)\n" \
     "# Good to know\n" \
-    "- Fast forward (ZL + ZR) uses Azahar's turbo speed; for normal sound while doing it: Azahar > Configure > Audio > audio stretching\n" \
+    "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > Enable audio stretching\n" \
     "- Screenshots from the 3DS menu are Azahar's own, in its resolution; they go to the Screenshots folder\n" \
     "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n"
 #define HELP_DE \
     "# Auf dem 3DS\n" \
     "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten an/aus, Bild oben an/aus/aus (dunkel), DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
-    "- HOME im Menü: HOME-Menü des 3DS\n" \
+    "- HOME im Menü: HOME-Menü des 3DS; HOME dort holt die App zurück (danach einen Moment warten, bevor du wieder HOME drückst)\n" \
     "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
     "- Steuerkreuz hoch/runter halten: läuft schnell durch Listen und Menüs\n" \
     "- Spieleliste 3DS: die Spiele aus Azahars Spieleliste; „3DS“ = auch auf diesem 3DS installiert\n" \
@@ -454,7 +454,7 @@ std::string Language() {
     "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n" \
     "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten)\n" \
     "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, bestimmt, wer die Tasten bekommt\n" \
-    "- Zuklappen pausiert das Spiel (Einstellung); nach dem Aufklappen geht es von selbst weiter\n" \
+    "- Zuklappen pausiert das Spiel (Einstellung); nach dem Aufklappen geht es von selbst weiter – im selben Emulator, dort, wo du warst\n" \
     "# Bild auf dem 3DS\n" \
     "- Beide Bildschirme kommen vom PC, oben auch in 3D (3D-Regler)\n" \
     "- Verfahren: Video (H.264, nur New 3DS, flüssiger) oder Kacheln (jeder 3DS, verlustfrei)\n" \
@@ -464,18 +464,18 @@ std::string Language() {
     "- Backup zurückspielen: 3DS-Menü „Spielstand-Backups“\n" \
     "# In Azahar (Menü 3DS Link)\n" \
     "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)\n" \
-    "- Ordner öffnen: Backups, Screenshots, Debug, Spielzeit (in Azahars Benutzerordner, Azahar-Link)\n" \
+    "- Ordner öffnen: Backups, Screenshots, Debug (in Azahars Benutzerordner, Azahar-Link); Spielzeit (%APPDATA%\\3DS-Link, gemeinsam mit melonDS)\n" \
     "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n" \
     "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften)\n" \
     "- Uhrzeit: Zeitsprung tageweise (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
     "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), WLAN-Priorität\n" \
     "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster)\n" \
     "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups bleiben\n" \
-    "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden\n" \
+    "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden; trägt der 3DS das Spiel in sein Aktivitätslog ein (Einstellung auf dem 3DS), zählt dieser PC es nicht noch einmal\n" \
     "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n" \
-    "- Sprache, Debug (Log schreiben)\n" \
+    "- Sprache, Debug (Log schreiben; vollständig erst, wenn Azahar geschlossen ist)\n" \
     "# Gut zu wissen\n" \
-    "- Vorspulen (ZL + ZR) nutzt Azahars Turbo-Geschwindigkeit; damit der Ton dabei normal klingt: Azahar > Einstellungen > Audio > Audio-Stretching\n" \
+    "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > Konfigurieren... > Ton > Audiodehnung aktivieren\n" \
     "- Screenshots vom 3DS-Menü aus macht Azahar in seiner Auflösung; sie landen im Ordner Screenshots\n" \
     "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft danach einfach weiter\n"
 
@@ -629,8 +629,8 @@ std::string Text(const char* key) {
         {"disconnect", {"Disconnect", "Trennen"}},
         {"autoconnect", {"Connect automatically on start", "Beim Start automatisch verbinden"}},
         {"ask_ip_title", {"Connect to 3DS", "Mit 3DS verbinden"}},
-        {"ask_ip", {"IP address of the 3DS (shown in the 3DS Link app):",
-                    "IP-Adresse des 3DS (steht in der 3DS-Link-App):"}},
+        {"ask_ip", {"IP address of the 3DS (shown at the top of the 3DS screen in the 3DS Link app):",
+                    "IP-Adresse des 3DS (steht oben auf dem 3DS-Bildschirm in der 3DS-Link-App):"}},
         {"connected", {"3DS connected (%1, %2)", "3DS verbunden (%1, %2)"}},
         {"lost", {"Connection to the 3DS lost - reconnecting...",
                   "Verbindung zum 3DS verloren - verbinde neu..."}},
@@ -669,14 +669,14 @@ std::string Text(const char* key) {
         {"save_ask", {"The 3DS is connected. Load the save of this game from the 3DS?\n\n"
                       "Azahar's save is kept as a backup first. Nothing is written to the 3DS.",
                       "Der 3DS ist verbunden. Den Spielstand dieses Spiels vom 3DS laden?\n\n"
-                      "Azahars Spielstand wird vorher gesichert. Auf den 3DS wird nichts "
+                      "Azahars Spielstand wird vorher als Backup aufgehoben. Auf den 3DS wird nichts "
                       "geschrieben."}},
         {"save_ask_load", {"Load from the 3DS", "Vom 3DS laden"}},
         {"save_ask_pc", {"Use the PC save", "PC-Spielstand nutzen"}},
         {"save_progress_title", {"3DS Link", "3DS Link"}},
         {"save_reading", {"Reading the save", "Lese Spielstand"}},
         {"save_reading_ext", {"Reading extra data", "Lese Extradaten"}},
-        {"save_backup", {"Making the backup...", "Lege die Sicherung an..."}},
+        {"save_backup", {"Making the backup...", "Lege das Backup an..."}},
         {"save_writing", {"Putting the save into Azahar...", "Übernehme den Spielstand in Azahar..."}},
         {"save_done", {"Save loaded from the 3DS (%1 KB)", "Spielstand vom 3DS geladen (%1 KB)"}},
         {"save_done_ext", {"Save and extra data loaded from the 3DS (%1 KB)",
@@ -756,7 +756,7 @@ std::string Text(const char* key) {
         {"write_ask", {"Write the save of this game back to the 3DS?\n\nThe save on the 3DS is "
                        "kept as a backup on the PC first.",
                        "Den Spielstand dieses Spiels auf den 3DS zurückschreiben?\n\nDer "
-                       "Spielstand auf dem 3DS wird vorher am PC gesichert."}},
+                       "Spielstand auf dem 3DS wird vorher am PC als Backup aufgehoben."}},
         {"write_no_3ds", {"The 3DS is not connected: the save was NOT written back to it.",
                           "Der 3DS ist nicht verbunden: Der Spielstand wurde NICHT auf ihn "
                           "zurückgeschrieben."}},
@@ -772,16 +772,16 @@ std::string Text(const char* key) {
                             "beide Spielstände sind unverändert."}},
         {"write_writing", {"Writing", "Schreibe"}},
         {"restore_busy", {"A backup is being put back - start the game in a moment.",
-                          "Eine Sicherung wird gerade zurückgespielt - das Spiel gleich noch einmal starten."}},
+                          "Ein Backup wird gerade zurückgespielt - das Spiel gleich noch einmal starten."}},
         {"write_changing", {"the game is saving right now - again in a moment",
                             "das Spiel speichert gerade - gleich noch einmal"}},
         {"write_protected", {"this game's save is never written to the 3DS",
                              "der Spielstand dieses Spiels wird nie auf den 3DS geschrieben"}},
         {"write_ext_failed", {"Extra data not written to the 3DS (%1). Backup: %2",
-                              "Zusatzdaten nicht auf den 3DS geschrieben (%1). Sicherung: %2"}},
+                              "Extradaten nicht auf den 3DS geschrieben (%1). Backup: %2"}},
         {"write_ext_failed_save_ok",
          {"Save written to the 3DS, but not its extra data (%1). Backup: %2",
-          "Spielstand auf dem 3DS, Zusatzdaten aber nicht (%1). Sicherung: %2"}},
+          "Spielstand auf dem 3DS, Extradaten aber nicht (%1). Backup: %2"}},
         {"write_verifying", {"Checking what was written...", "Prüfe das Geschriebene..."}},
         {"write_verify_failed", {"what was written did not check out; the 3DS keeps its save",
                                  "das Geschriebene stimmte nicht; der 3DS behält seinen Spielstand"}},
