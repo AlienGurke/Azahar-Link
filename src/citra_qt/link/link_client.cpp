@@ -431,7 +431,7 @@ std::string Language() {
     "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n" \
     "- Open folder: Backups, Screenshots, Debug (in Azahar's user folder, Azahar-Link); Play time (%APPDATA%\\3DS-Link, shared with melonDS)\n" \
     "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is closed; screen black while it is closed; keyboard and controllers of the PC\n" \
-    "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts)\n" \
+    "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts); \"System data now...\": the console data and settings (user name, birthday, language, country), as Azahar's own \"Set Up System Files\"\n" \
     "- Clock: time jump by days (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
     "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n" \
     "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window)\n" \
@@ -466,7 +466,7 @@ std::string Language() {
     "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)\n" \
     "- Ordner öffnen: Backups, Screenshots, Debug (in Azahars Benutzerordner, Azahar-Link); Spielzeit (%APPDATA%\\3DS-Link, gemeinsam mit melonDS)\n" \
     "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n" \
-    "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften)\n" \
+    "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften); „Systemdaten jetzt...“: Konsolendaten und Einstellungen (Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Set Up System Files“\n" \
     "- Uhrzeit: Zeitsprung tageweise (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
     "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), WLAN-Priorität\n" \
     "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster)\n" \
@@ -714,6 +714,41 @@ std::string Text(const char* key) {
         {"opt_miis", {"Miis", "Miis"}},
         {"opt_sys", {"Missing system data (Mii graphics, fonts)",
                      "Fehlende Systemdaten (Mii-Grafik, Schriften)"}},
+        {"take_console", {"System data now...", "Systemdaten jetzt..."}},
+        {"take_console_ask",
+         {"Takes from the connected 3DS into Azahar:\n"
+          "- its console data: SecureInfo, LocalFriendCodeSeed, movable.sed, and otp.bin from "
+          "Luma3DS's backup on the SD card\n"
+          "- its settings: user name, birthday, language, country\n\n"
+          "This is what Azahar's own \"Set Up System Files\" takes as well. What Azahar had is "
+          "kept in Backups\\system first.",
+          "Holt vom verbundenen 3DS in Azahar:\n"
+          "- seine Konsolendaten: SecureInfo, LocalFriendCodeSeed, movable.sed und otp.bin aus "
+          "der Sicherungskopie von Luma3DS auf der SD-Karte\n"
+          "- seine Einstellungen: Nutzername, Geburtstag, Sprache, Land\n\n"
+          "Das übernimmt auch Azahars eigenes „Set Up System Files“. Was Azahar bisher hatte, "
+          "kommt vorher nach Backups\\system."}},
+        {"take_console_running",
+         {"First end the game - the system data is taken only while no game runs.",
+          "Erst das Spiel beenden – die Systemdaten werden nur übernommen, solange kein Spiel "
+          "läuft."}},
+        {"take_console_none", {"Not connected to a 3DS.", "Nicht mit einem 3DS verbunden."}},
+        {"take_console_done", {"System data from the 3DS:", "Systemdaten vom 3DS:"}},
+        {"sys_taken", {"taken", "übernommen"}},
+        {"sys_same", {"already the same", "schon gleich"}},
+        {"sys_failed", {"could not be written", "konnte nicht geschrieben werden"}},
+        {"sys_missing", {"not found on the 3DS", "auf dem 3DS nicht gefunden"}},
+        {"sys_otp_none", {"no Luma3DS backup on the SD card (luma/backups)",
+                          "keine Sicherungskopie von Luma3DS auf der SD-Karte (luma/backups)"}},
+        {"sys_otp_many", {"several Luma3DS backups on the SD card - not taken",
+                          "mehrere Sicherungskopien von Luma3DS auf der SD-Karte – nicht übernommen"}},
+        {"settings_name", {"User name", "Nutzername"}},
+        {"settings_birthday", {"Birthday", "Geburtstag"}},
+        {"settings_language", {"Language", "Sprache"}},
+        {"settings_country", {"Country", "Land"}},
+        {"sys_settings_old", {"Settings: the 3DS app is too old for this - please update it",
+                              "Einstellungen: Die 3DS-Link-App ist dafür zu alt – bitte aktualisieren"}},
+        {"sys_settings_failed", {"Settings: could not be saved", "Einstellungen: konnten nicht gespeichert werden"}},
         {"opt_save", {"Save when a game starts", "Spielstand beim Spielstart"}},
         {"opt_save_ask", {"Ask", "Fragen"}},
         {"opt_save_always", {"Always load from the 3DS", "Immer vom 3DS laden"}},

@@ -297,6 +297,31 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     add_check(take_menu, "opt_clock", "clock", [this](bool on) { ApplyClockOption(on); });
     add_check(take_menu, "opt_miis", "miis", [](bool on) { Get().option_miis = on; });
     add_check(take_menu, "opt_sys", "systemdata", [](bool on) { Get().option_system_data = on; });
+    // by hand: the console's own data and its settings (as Azahar's "Set Up System Files")
+    take_menu->addSeparator();
+    QAction* console_action = add_action(take_menu, "take_console");
+    connect(console_action, &QAction::triggered, this, [this] {
+        if (Get().GetState() != State::Connected) {
+            QMessageBox::information(window, Q("take_console"), Q("take_console_none"));
+            return;
+        }
+        if (Core::System::GetInstance().IsPoweredOn()) {
+            QMessageBox::information(window, Q("take_console"), Q("take_console_running"));
+            return;
+        }
+        if (QMessageBox::question(window, Q("take_console"), Q("take_console_ask")) !=
+            QMessageBox::Yes) {
+            return;
+        }
+        StartWorker([this] {
+            const std::string report = CopyConsoleDataFrom3DS();
+            QMetaObject::invokeMethod(window, [this, report] {
+                QMessageBox::information(window, Q("take_console"),
+                                         Q("take_console_done") + QStringLiteral("\n\n") +
+                                             QString::fromStdString(report));
+            });
+        });
+    });
 
     // the picture on the 3DS
     {

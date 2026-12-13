@@ -19,6 +19,9 @@
 #include "citra_qt/link/link_client.h"
 #include "citra_qt/link/link_save.h"
 #include "common/file_util.h"
+#include "core/core.h"
+#include "core/hle/service/cfg/cfg.h"
+#include "core/hw/unique_data.h"
 #include "core/system_titles.h"
 
 namespace fs = std::filesystem;
@@ -1316,6 +1319,200 @@ std::string RestoreBackup(u64 program_id, u64 extdata_id, const SaveBackup& back
         return "";
     }
     return w.message;
+}
+
+std::string CopyConsoleDataFrom3DS() {
+    Client& client = Get();
+    std::string report;
+    const auto line = [&report](const std::string& l) {
+        report += l + "\n";
+        Log("system data: " + l);
+    };
+    // what Azahar had: kept first (one folder per run)
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", std::localtime(&now));
+    const fs::path keep = U8(BackupRoot() + "system/" + stamp);
+    const auto put = [&](const std::string& dst, const std::vector<uint8_t>& data) -> int {
+        // 0 = same as before, 1 = written, -1 = failed
+        std::vector<uint8_t> old;
+        if (ReadFile(U8(dst), old) && old == data) {
+            return 0;
+        }
+        std::error_code ec;
+        if (!old.empty()) {
+            fs::create_directories(keep, ec);
+            fs::copy_file(U8(dst), keep / U8(dst).filename(), fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                return -1; // nothing replaced that was not kept
+            }
+        }
+        fs::create_directories(U8(dst).parent_path(), ec);
+        const fs::path tmp = U8(dst + ".new");
+        {
+            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+            f.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+            if (!f) {
+                fs::remove(tmp, ec);
+                return -1;
+            }
+        }
+        fs::rename(tmp, U8(dst), ec);
+        return ec ? -1 : 1;
+    };
+    const auto result_text = [](int r) {
+        return r == 1 ? Text("sys_taken") : r == 0 ? Text("sys_same") : Text("sys_failed");
+    };
+
+    // the console's own files on its CTR-NAND
+    const LinkArchiveReq ctrnand = {LINK_ARCHIVE_NAND_CTR_FS, LINK_MEDIA_NOPATH, 0, 0, 0, 0};
+    struct NandItem {
+        const char* label;
+        std::vector<const char*> paths;
+        std::vector<size_t> sizes;
+        std::string dst;
+    };
+    const NandItem items[] = {
+        {"SecureInfo", {"/rw/sys/SecureInfo_A", "/rw/sys/SecureInfo_B", "/rw/sys/SecureInfo_C"},
+         {0x111}, HW::UniqueData::GetSecureInfoAPath()},
+        {"LocalFriendCodeSeed", {"/rw/sys/LocalFriendCodeSeed_B", "/rw/sys/LocalFriendCodeSeed_A"},
+         {0x110}, HW::UniqueData::GetLocalFriendCodeSeedBPath()},
+        {"movable.sed", {"/private/movable.sed"}, {0x120, 0x140}, HW::UniqueData::GetMovablePath()},
+    };
+    for (const NandItem& it : items) {
+        std::vector<uint8_t> data;
+        bool found = false;
+        for (const char* p : it.paths) {
+            uint16_t status = 0;
+            data.clear();
+            if (client.ArcRead(ctrnand, p, data, status) && status == LINK_OK &&
+                std::find(it.sizes.begin(), it.sizes.end(), data.size()) != it.sizes.end()) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            line(fmt::format("{}: {}", it.label, Text("sys_missing")));
+            continue;
+        }
+        line(fmt::format("{}: {}", it.label, result_text(put(it.dst, data))));
+    }
+
+    // otp.bin: not a file on the 3DS - Luma3DS keeps a copy in /luma/backups/<console>/
+    {
+        std::vector<uint8_t> otp;
+        uint16_t status = 0;
+        std::vector<uint8_t> list;
+        const std::string dir = "/luma/backups";
+        if (client.Raw(LINK_CMD_LISTDIR, std::vector<uint8_t>(dir.begin(), dir.end()), status,
+                       list) &&
+            status == LINK_OK) {
+            std::vector<std::string> found;
+            for (size_t o = 0; o + sizeof(LinkDirEntry) <= list.size();) {
+                LinkDirEntry e;
+                std::memcpy(&e, list.data() + o, sizeof(e));
+                o += sizeof(e);
+                if (o + e.nameLen > list.size()) {
+                    break;
+                }
+                const std::string name(reinterpret_cast<const char*>(list.data() + o), e.nameLen);
+                o += e.nameLen;
+                if (!e.isDir) {
+                    continue;
+                }
+                const std::string path = dir + "/" + name + "/otp.bin";
+                std::vector<uint8_t> in(sizeof(LinkReadReq) + path.size());
+                LinkReadReq rq{0, 0x100};
+                std::memcpy(in.data(), &rq, sizeof(rq));
+                std::memcpy(in.data() + sizeof(rq), path.data(), path.size());
+                std::vector<uint8_t> data;
+                if (client.Raw(LINK_CMD_READ, in, status, data) && status == LINK_OK &&
+                    data.size() == 0x100) {
+                    found.push_back(name);
+                    otp = data;
+                }
+            }
+            if (found.size() > 1) {
+                otp.clear(); // which one is this 3DS's is not certain
+                line(fmt::format("OTP: {}", Text("sys_otp_many")));
+            }
+        }
+        if (!otp.empty()) {
+            line(fmt::format("OTP: {}", result_text(put(HW::UniqueData::GetOTPPath(), otp))));
+        } else if (report.find("OTP:") == std::string::npos) {
+            line(fmt::format("OTP: {}", Text("sys_otp_none")));
+        }
+    }
+    HW::UniqueData::InvalidateSecureData(); // read anew when next needed
+
+    // the settings: user name, birthday, language, country
+    struct Block {
+        u32 id;
+        u32 size;
+        const char* label;
+    };
+    const Block blocks[] = {{0x000A0000, 0x1C, "settings_name"},
+                            {0x000A0001, 2, "settings_birthday"},
+                            {0x000A0002, 1, "settings_language"},
+                            {0x000B0000, 4, "settings_country"}};
+    auto cfg = Service::CFG::GetModule(Core::System::GetInstance());
+    bool changed = false, too_old = false;
+    for (const Block& b : blocks) {
+        std::vector<uint8_t> in(8), out;
+        std::memcpy(in.data(), &b.id, 4);
+        std::memcpy(in.data() + 4, &b.size, 4);
+        uint16_t status = 0;
+        if (!client.Raw(LINK_CMD_CFGBLOCK, in, status, out) || status != LINK_OK ||
+            out.size() != b.size) {
+            if (status == LINK_ERR_BADCMD) {
+                too_old = true;
+                break;
+            }
+            line(fmt::format("{}: {}", Text(b.label), Text("sys_missing")));
+            continue;
+        }
+        // through the settings module's own setters (as Azahar's system settings page)
+        bool same = false;
+        if (b.id == 0x000A0000) {
+            std::u16string name;
+            for (u32 k = 0; k + 1 < 0x16 && k / 2 < 10; k += 2) {
+                const char16_t c = static_cast<char16_t>(out[k] | (out[k + 1] << 8));
+                if (c == 0) {
+                    break;
+                }
+                name += c;
+            }
+            same = cfg->GetUsername() == name;
+            if (!same && !name.empty()) {
+                cfg->SetUsername(name);
+            }
+        } else if (b.id == 0x000A0001) {
+            same = cfg->GetBirthday() == std::make_tuple(out[0], out[1]);
+            if (!same) {
+                cfg->SetBirthday(out[0], out[1]);
+            }
+        } else if (b.id == 0x000A0002) {
+            const auto lang = static_cast<Service::CFG::SystemLanguage>(out[0]);
+            same = cfg->GetSystemLanguage() == lang;
+            if (!same) {
+                cfg->SetSystemLanguage(lang);
+            }
+        } else if (b.id == 0x000B0000) {
+            same = cfg->GetCountryCode() == out[3] && cfg->GetStateCode() == out[2];
+            if (!same) {
+                cfg->SetCountryInfo(out[3], out[2]);
+            }
+        }
+        changed |= !same;
+        line(fmt::format("{}: {}", Text(b.label), same ? Text("sys_same") : Text("sys_taken")));
+    }
+    if (too_old) {
+        line(Text("sys_settings_old"));
+    }
+    if (changed && !cfg->UpdateConfigNANDSavegame().IsSuccess()) {
+        line(Text("sys_settings_failed"));
+    }
+    return report;
 }
 
 } // namespace Link

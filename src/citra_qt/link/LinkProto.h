@@ -171,6 +171,10 @@ enum LinkCommand
                                 Activity Log itself (played with the 3DS = the 3DS's play
                                 time: the PC does not count it), 0 = the PC counts it.
                                 Older apps: LINK_ERR_BADCMD (the PC counts it) */
+    LINK_CMD_CFGBLOCK   = 45,/* in: u32 block id + u32 size: a block of the 3DS's system
+                                settings (only the ones for user name, birthday, language,
+                                country; size at most 0x100)  out: the block's data.
+                                Older apps: LINK_ERR_BADCMD */
     LINK_CMD_ARCLISTHASH= 32,/* like LINK_CMD_ARCLIST, but every entry is followed by a
                                 u64 FNV-1a 64 of the file (0 for folders), and the size
                                 is the file's own: one request per folder to see what

@@ -94,6 +94,13 @@ u64 SaveFingerprint(u64 program_id, u64 extdata_id);
 /// copied or went wrong.
 int CopySystemDataFrom3DS(std::string& message);
 
+/// "Take from the 3DS > system data": the console's own data (SecureInfo, LocalFriendCodeSeed,
+/// movable.sed from its CTR-NAND, otp.bin from Luma's backup on the SD card) and its settings
+/// (user name, birthday, language, country) into Azahar - as Azahar's own "Set Up System
+/// Files" does. What Azahar had is kept in Backups/system/<time>. Only while no game runs.
+/// Blocking. Returns the report (one line per item).
+std::string CopyConsoleDataFrom3DS();
+
 /// Folder with the backups of all games.
 std::string BackupRoot();
 
