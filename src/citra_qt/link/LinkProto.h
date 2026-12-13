@@ -642,9 +642,11 @@ enum { LINK_SHOT_BOTH = 0, LINK_SHOT_TOP = 1, LINK_SHOT_BOTTOM = 2, LINK_SHOT_SE
    receipts confirm a packet that came again like any other. */
 #define LINK_VIDCAP_NACK    1024u
 #define LINK_NACK_MAGIC     0x4B43414Eu /* "NACK" */
-#define LINK_NACK_TAIL      1u   /* also every packet of frame frameId from seq on that the PC
-                                    sent already (the end of a frame got lost: how many packets
-                                    it had is not known) */
+#define LINK_NACK_TAIL      1u   /* also the packets of frame frameId from seq on (the end of a
+                                    frame got lost: how many packets it had is not known) - the
+                                    PC sends again only those the 3DS could have had when it
+                                    asked (sent a round trip before, or right after the packet
+                                    before seq); later ones are still on their way */
 
 typedef struct LINK_PACKED LinkFramePacket
 {
