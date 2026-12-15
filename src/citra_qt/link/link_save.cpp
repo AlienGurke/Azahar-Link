@@ -990,8 +990,18 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
     const u32 ext_id = extdata_id != 0 ? static_cast<u32>(extdata_id) : low >> 8;
     Tree ext;
     const LinkArchiveReq ext_ar = {LINK_ARCHIVE_EXTDATA, LINK_MEDIA_SD, ext_id, 0, 0, 0};
-    const int ext_found = ReadTree(client, ext_ar, ext, error, progress, Text("save_reading_ext"),
-                                   cache / "extdata");
+    int ext_found = ReadTree(client, ext_ar, ext, error, progress, Text("save_reading_ext"),
+                             cache / "extdata");
+    if (ext_found < 0 && error != Text("save_conn_lost") && client.LastArcResult() != 0) {
+        // the 3DS cannot read a file of the extdata itself (e.g. 0xD900458B: a file the game
+        // created but never filled). Then the extdata is left out for this game: not loaded,
+        // and - with the cache saying "no extdata" - never written to the 3DS either. The save
+        // itself is loaded as usual.
+        Log("save: extdata left out, the 3DS cannot read it - " + error);
+        ext = Tree{};
+        ext_found = 0;
+        error.clear();
+    }
     if (ext_found < 0) {
         result.message = error;
         return result;
