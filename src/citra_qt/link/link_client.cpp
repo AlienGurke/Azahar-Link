@@ -415,7 +415,7 @@ std::string Language() {
     "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
     "- Hold up/down: moves quickly through lists and menus\n" \
     "- 3DS game list: the games installed on this 3DS and those of Azahar's game list; \"PC\" = in Azahar's game list (can be started), grey = only on this 3DS\n" \
-    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload; favourites at the top, and in both parts what is on the PC first\n" \
+    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload; the game played last at the very top (triangle), then favourites, and in both parts what is on the PC first\n" \
     "- Picking the game that runs only goes back to it - it is never restarted\n" \
     "- ZL + ZR together: fast forward (the game gets neither button then)\n" \
     "- melonDS and Azahar can both be connected; the game you play decides which one gets the buttons\n" \
@@ -426,6 +426,7 @@ std::string Language() {
     "# Saves\n" \
     "- When a game starts, its save comes from the 3DS (setting); every save in the game goes back to the 3DS, and once more when the game stops\n" \
     "- The save on the 3DS before is kept on the PC as a backup\n" \
+    "- Before a game starts: if its update on the 3DS and on the PC differ, Azahar says so (a save of a newer version can be a problem for an older one)\n" \
     "- Put a backup back: 3DS menu \"Save backups\"\n" \
     "# In Azahar (menu 3DS Link)\n" \
     "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n" \
@@ -440,6 +441,7 @@ std::string Language() {
     "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n" \
     "- Language, Debug (write log; complete only once Azahar is closed)\n" \
     "# Good to know\n" \
+    "- The 3DS got a new address from the router: 3DS Link > Connection > \"Look for the 3DS on the network when it does not answer\" finds it by itself (off by default; the router must let devices see each other). Connect... lists the last addresses\n" \
     "- Graphics: Vulkan rather than OpenGL (Emulation > Configure... > Graphics > Graphics API) - with OpenGL the outlines are shifted in some games, e.g. Pokemon Rumble World\n" \
     "- Sharper picture: Emulation > Configure... > Graphics > Enhancements > raise the Internal Resolution; the Texture Filter xBRZ also smooths edges in the textures\n" \
     "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > Enable audio stretching\n" \
@@ -453,7 +455,7 @@ std::string Language() {
     "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
     "- Steuerkreuz hoch/runter halten: läuft schnell durch Listen und Menüs\n" \
     "- Spieleliste 3DS: die auf diesem 3DS installierten Spiele und die aus Azahars Spieleliste; „PC“ = in Azahars Spieleliste (startbar), grau = nur auf diesem 3DS\n" \
-    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden; Favoriten oben, und in beiden Teilen zuerst, was am PC ist\n" \
+    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden; das zuletzt gespielte Spiel ganz oben (Dreieck), dann die Favoriten, und in beiden Teilen zuerst, was am PC ist\n" \
     "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n" \
     "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten)\n" \
     "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, bestimmt, wer die Tasten bekommt\n" \
@@ -464,6 +466,7 @@ std::string Language() {
     "# Spielstände\n" \
     "- Beim Spielstart kommt der Spielstand vom 3DS (Einstellung); jedes Speichern im Spiel geht an den 3DS zurück, und noch einmal beim Beenden\n" \
     "- Der vorherige Spielstand des 3DS bleibt am PC als Backup\n" \
+    "- Vor dem Spielstart: Ist das Update des Spiels auf dem 3DS und am PC verschieden, sagt Azahar das (ein Spielstand einer neueren Version kann in einer älteren Probleme machen)\n" \
     "- Backup zurückspielen: 3DS-Menü „Spielstand-Backups“\n" \
     "# In Azahar (Menü 3DS Link)\n" \
     "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)\n" \
@@ -478,6 +481,7 @@ std::string Language() {
     "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n" \
     "- Sprache, Debug (Log schreiben; vollständig erst, wenn Azahar geschlossen ist)\n" \
     "# Gut zu wissen\n" \
+    "- Der 3DS hat vom Router eine neue Adresse bekommen: 3DS Link > Verbindung > „3DS im Netz suchen, wenn er nicht antwortet“ findet ihn von selbst (standardmäßig aus; der Router muss die Geräte einander sehen lassen). Verbinden... zeigt die letzten Adressen zur Auswahl\n" \
     "- Grafik: Vulkan statt OpenGL (Emulation > Konfigurieren... > Grafik > Grafik-API) – mit OpenGL sind in manchen Spielen die Umrisse verschoben, z. B. in Pokémon Rumble World\n" \
     "- Schärferes Bild: Emulation > Konfigurieren... > Grafik > Verbesserungen > Interne Auflösung erhöhen; der Texturenfilter xBRZ glättet zusätzlich Kanten in den Texturen\n" \
     "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > Konfigurieren... > Ton > Audiodehnung aktivieren\n" \
@@ -634,6 +638,14 @@ std::string Text(const char* key) {
         {"connect", {"Connect to 3DS...", "Mit 3DS verbinden..."}},
         {"disconnect", {"Disconnect", "Trennen"}},
         {"autoconnect", {"Connect automatically on start", "Beim Start automatisch verbinden"}},
+        {"update_none", {"none", "keins"}},
+        {"update_differ_title", {"Different update", "Anderes Update"}},
+        {"update_differ",
+         {"The game's update differs: on the 3DS %1, on the PC %2.\n\nA save written by a newer version can be a problem for an older one. Start anyway?\n\n(The same version on both: install the update on the PC too.)",
+          "Das Update des Spiels ist verschieden: auf dem 3DS %1, am PC %2.\n\nEin Spielstand, den eine neuere Version geschrieben hat, kann in einer älteren Probleme machen. Trotzdem starten?\n\n(Gleiche Version auf beiden: das Update auch am PC installieren.)"}},
+        {"opt_find3ds", {"Look for the 3DS on the network when it does not answer",
+                         "3DS im Netz suchen, wenn er nicht antwortet"}},
+        {"found_3ds", {"3DS found at %1 - connecting there", "3DS unter %1 gefunden – verbinde dorthin"}},
         {"ask_ip_title", {"Connect to 3DS", "Mit 3DS verbinden"}},
         {"ask_ip", {"IP address of the 3DS (shown at the top of the 3DS screen in the 3DS Link app):",
                     "IP-Adresse des 3DS (steht oben auf dem 3DS-Bildschirm in der 3DS-Link-App):"}},
@@ -1490,6 +1502,22 @@ void Client::NoteArcResult(uint16_t status, const std::vector<uint8_t>& out) {
     last_arc_name = std::move(name);
 }
 
+int Client::TitleVersion(uint64_t title_id, uint16_t& version) {
+    uint16_t status = 0;
+    std::vector<uint8_t> out;
+    if (!Request(LINK_CMD_TITLEVER, &title_id, sizeof(title_id), status, &out, 5000)) {
+        return -1;
+    }
+    if (status == LINK_ERR_NOTFOUND) {
+        return 0;
+    }
+    if (status != LINK_OK || out.size() < 2) {
+        return -1;
+    }
+    std::memcpy(&version, out.data(), 2);
+    return 1;
+}
+
 bool Client::Titles(std::vector<uint64_t>& sd, std::vector<uint64_t>& card, uint16_t& status) {
     std::vector<uint8_t> out;
     if (!Request(LINK_CMD_TITLES, nullptr, 0, status, &out)) {
@@ -1916,6 +1944,81 @@ static bool LocalAddressFor(const sockaddr_in& to, uint32_t& local) {
     return ok && local != 0;
 }
 
+namespace {
+struct Found3DS {
+    std::string ip;
+    std::string name;
+    std::string console;
+};
+
+// Asks the home network for 3DS Link apps: LINK_UDP_FIND as a broadcast to the input port
+// (to 255.255.255.255 and to the /24 network this PC sends from); every 3DS app answers.
+std::vector<Found3DS> Find3DS(int wait_ms) {
+    std::vector<Found3DS> found;
+    const sock_t s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == static_cast<sock_t>(-1)) {
+        return found;
+    }
+    int yes = 1;
+    setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&yes), sizeof(yes));
+    sockaddr_in any = {};
+    any.sin_family = AF_INET;
+    bind(s, reinterpret_cast<sockaddr*>(&any), sizeof(any));
+    const uint32_t nonce = static_cast<uint32_t>(NowMs()) ^ 0x5A17C0DEu;
+    const uint32_t msg[2] = {LINK_UDP_FIND, nonce};
+    std::vector<uint32_t> targets = {0xFFFFFFFFu};
+    sockaddr_in probe = {};
+    probe.sin_family = AF_INET;
+    probe.sin_addr.s_addr = htonl(0x08080808u); // only to learn this PC's own address
+    uint32_t local = 0;
+    if (LocalAddressFor(probe, local)) {
+        targets.push_back((local & 0xFFFFFF00u) | 0xFFu);
+    }
+    for (int round = 0; round < 2; round++) {
+        for (const uint32_t t : targets) {
+            sockaddr_in to = {};
+            to.sin_family = AF_INET;
+            to.sin_port = htons(LINK_UDP_PORT);
+            to.sin_addr.s_addr = htonl(t);
+            sendto(s, reinterpret_cast<const char*>(msg), sizeof(msg), 0,
+                   reinterpret_cast<sockaddr*>(&to), sizeof(to));
+        }
+        const int64_t until = NowMs() + wait_ms / 2;
+        while (NowMs() < until) {
+            fd_set rd;
+            FD_ZERO(&rd);
+            FD_SET(s, &rd);
+            timeval tv = {0, 50000};
+            if (select(static_cast<int>(s) + 1, &rd, nullptr, nullptr, &tv) <= 0) {
+                continue;
+            }
+            LinkFindReply r = {};
+            sockaddr_in from = {};
+            socklen_t flen = sizeof(from);
+            const int n = recvfrom(s, reinterpret_cast<char*>(&r), sizeof(r), 0,
+                                   reinterpret_cast<sockaddr*>(&from), &flen);
+            if (n < static_cast<int>(sizeof(r)) || r.magic != LINK_UDP_HERE || r.nonce != nonce) {
+                continue;
+            }
+            const uint32_t a = ntohl(from.sin_addr.s_addr);
+            Found3DS f;
+            f.ip = fmt::format("{}.{}.{}.{}", a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255);
+            f.name.assign(r.name, strnlen(r.name, sizeof(r.name)));
+            f.console.assign(r.console, strnlen(r.console, sizeof(r.console)));
+            if (std::none_of(found.begin(), found.end(),
+                             [&](const Found3DS& x) { return x.ip == f.ip; })) {
+                found.push_back(std::move(f));
+            }
+        }
+        if (!found.empty()) {
+            break;
+        }
+    }
+    closesock(s);
+    return found;
+}
+} // namespace
+
 void Client::Worker(std::string host) {
     sockaddr_in tcp_addr = {};
     if (!Resolve(host, LINK_TCP_PORT, tcp_addr)) {
@@ -1947,6 +2050,47 @@ void Client::Worker(std::string host) {
         port_index = (port_index + 1) % LINK_TCP_PORTS;
         if (failed_tries > 0 && failed_tries % 100 == 0) {
             Log(fmt::format("still no answer from {} after {} tries", host, failed_tries));
+        }
+        // the setting "look for the 3DS on the network": after a few tries, then about every
+        // half minute - the 3DS may have got another address from the router
+        if (option_find && (failed_tries == 3 || (failed_tries > 3 && failed_tries % 40 == 3))) {
+            const auto found = Find3DS(1000);
+            std::vector<std::string> known;
+            {
+                std::scoped_lock lock{host_mutex};
+                known = known_hosts;
+            }
+            const Found3DS* pick = nullptr;
+            for (const auto& f : found) {
+                Log(fmt::format("find: {} ({}, {}) answered", f.ip, f.name,
+                                f.console.empty() ? "-" : f.console));
+                if (!pick && std::find(known.begin(), known.end(), f.ip) != known.end()) {
+                    pick = &f; // one this PC knows
+                }
+            }
+            if (!pick && found.size() == 1) {
+                pick = &found[0]; // the only 3DS on the network
+            }
+            if (found.empty()) {
+                Log("find: no 3DS answered");
+            } else if (!pick) {
+                Log("find: several 3DS answered, none of them known here - none taken");
+            } else if (pick->ip != host) {
+                sockaddr_in addr = {};
+                if (Resolve(pick->ip, LINK_TCP_PORT, addr)) {
+                    Log(fmt::format("find: the 3DS is at {} now (was {})", pick->ip, host));
+                    host = pick->ip;
+                    tcp_addr = addr;
+                    {
+                        std::scoped_lock lock{host_mutex};
+                        current_host = host;
+                    }
+                    PushMessage(Format(Text("found_3ds"), host));
+                    if (on_host_found) {
+                        on_host_found(host);
+                    }
+                }
+            }
         }
         if (++failed_tries == 6 && !ever_connected) {
             // no answer: a VPN on the PC (the test: the 3DS was not found at all) or the

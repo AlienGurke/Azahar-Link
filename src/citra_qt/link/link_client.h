@@ -22,6 +22,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <functional>
 #include <vector>
 
 #include "citra_qt/link/LinkProto.h"
@@ -156,6 +157,15 @@ public:
 
     /// Settings (3DS Link > Settings): what happens on every connect.
     std::atomic<bool> option_miis{true};       // take the Miis of the 3DS
+    /// "Look for the 3DS on the network when it does not answer" (off by default)
+    std::atomic<bool> option_find{false};
+    /// the 3DS was found at another address (called from the worker thread)
+    std::function<void(const std::string& host)> on_host_found;
+    /// addresses the user connected to before (newest first): a found 3DS among them wins
+    void SetKnownHosts(const std::vector<std::string>& hosts) {
+        std::scoped_lock lock{host_mutex};
+        known_hosts = hosts;
+    }
     std::atomic<bool> option_system_data{true}; // take missing system data from the 3DS
     std::atomic<bool> option_tile20{false};     // tiles: 20 a second for 30 fps games too
     std::atomic<bool> option_h264{true};        // bottom screen as H.264 on a New 3DS
@@ -226,6 +236,9 @@ public:
     }
     /// Title ids installed on the SD card and on the game card.
     bool Titles(std::vector<uint64_t>& sd, std::vector<uint64_t>& card, uint16_t& status);
+    /// The installed version of a title on the 3DS's SD card: 1 = `version` set, 0 = not
+    /// installed there, -1 = unknown (no answer, older app)
+    int TitleVersion(uint64_t title_id, uint16_t& version);
     /// any request (the play time exchange uses the SD card commands); timeout_ms: how long
     /// to wait for the answer (0: as for that command)
     bool Raw(uint16_t cmd, const std::vector<uint8_t>& in, uint16_t& status,
@@ -479,6 +492,7 @@ private:
 
     std::mutex host_mutex;
     std::string current_host;
+    std::vector<std::string> known_hosts;
 
     std::mutex msg_mutex;
     std::deque<std::string> messages;

@@ -56,6 +56,9 @@ public:
 
 private:
     void OnConnect();
+    /// the addresses connected to before, newest first; a new one goes to the front
+    std::vector<std::string> KnownHosts() const;
+    void RememberHost(const QString& host);
     void OnDisconnect();
     void OnAutoConnect(bool on);
     void Poll();

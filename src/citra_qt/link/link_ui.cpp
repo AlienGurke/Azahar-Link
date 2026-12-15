@@ -64,6 +64,8 @@
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/hle/kernel/shared_page.h"
+#include "core/file_sys/title_metadata.h"
+#include "core/hle/service/am/am.h"
 #include "core/loader/loader.h"
 
 namespace Link {
@@ -274,6 +276,8 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
 
     // connection: on start, pauses, what comes from the 3DS on every connect
     auto_action = add_check(conn_menu, "autoconnect", "autoconnect", [](bool) {}, false);
+    add_check(conn_menu, "opt_find3ds", "find_3ds", [](bool on) { Get().option_find = on; },
+              false);
     add_check(conn_menu, "opt_pause_loss", "pause_on_loss", [this](bool on) { pause_on_loss = on; });
     add_check(conn_menu, "opt_pause_lid", "pause_on_lid", [this](bool on) {
         pause_on_lid = on;
@@ -568,6 +572,13 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     connect(timer, &QTimer::timeout, this, &LinkUi::Poll);
     timer->start(250);
 
+    // the addresses connected to before (a 3DS found on the network among them is taken), and a
+    // 3DS found at a new address: remembered for the next start
+    Get().SetKnownHosts(KnownHosts());
+    Get().on_host_found = [this](const std::string& found) {
+        QMetaObject::invokeMethod(this, [this, found] { RememberHost(QString::fromStdString(found)); },
+                                  Qt::QueuedConnection);
+    };
     const QString host = settings->value(QStringLiteral("host")).toString();
     Log("menu ready (" + SinceStart() + ")");
     if (auto_action->isChecked() && !host.isEmpty()) {
@@ -728,6 +739,21 @@ void LinkUi::AfterShutdown(QWidget* parent) {
     }
 }
 
+// the version of the game's update Azahar would use (installed in its SD card), -1: none
+static int PcUpdateVersion(u64 update_tid, const std::string& game_path) {
+    (void)game_path; // (Azahar Link Plus also looks next to the game)
+    const std::string tmd_path =
+        Service::AM::GetTitleMetadataPath(Service::FS::MediaType::SDMC, update_tid);
+    if (!FileUtil::Exists(tmd_path)) {
+        return -1;
+    }
+    FileSys::TitleMetadata tmd;
+    if (tmd.Load(tmd_path) != Loader::ResultStatus::Success) {
+        return -1;
+    }
+    return tmd.GetTitleVersion();
+}
+
 bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
     if (instance && instance->restoring) {
         // a backup is being put back (asked for on the 3DS): the game would take its save in
@@ -762,6 +788,29 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
         }
         if (ask.clickedButton() != load) {
             return false; // cancelled: no start
+        }
+    }
+
+    // the game's update on the 3DS and on the PC: a save written by a newer version can be a
+    // problem for an older one - say so before the save goes back and forth
+    if ((program_id >> 32) == 0x00040000) {
+        const u64 update_tid = (program_id & 0xFFFFFFFFull) | 0x0004000E00000000ull;
+        uint16_t on_3ds = 0;
+        const int known = Get().TitleVersion(update_tid, on_3ds);
+        const int on_pc = PcUpdateVersion(update_tid, filename.toStdString());
+        const bool differ = known == 1 ? on_pc != on_3ds : (known == 0 && on_pc >= 0);
+        if (known >= 0) {
+            Log(fmt::format("update {:016X}: 3DS {}, PC {}", update_tid,
+                            known == 1 ? fmt::format("v{}", on_3ds) : std::string("none"),
+                            on_pc >= 0 ? fmt::format("v{}", on_pc) : std::string("none")));
+        }
+        if (differ) {
+            const QString v3 = known == 1 ? QStringLiteral("v%1").arg(on_3ds) : Q("update_none");
+            const QString vp = on_pc >= 0 ? QStringLiteral("v%1").arg(on_pc) : Q("update_none");
+            if (QMessageBox::question(parent, Q("update_differ_title"),
+                                      Q("update_differ").arg(v3, vp)) != QMessageBox::Yes) {
+                return false;
+            }
         }
     }
 
@@ -870,16 +919,46 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
     }
 }
 
+// the addresses connected to, newest first (at most 5)
+std::vector<std::string> LinkUi::KnownHosts() const {
+    std::vector<std::string> out;
+    for (const QString& h : settings->value(QStringLiteral("hosts")).toStringList()) {
+        out.push_back(h.toStdString());
+    }
+    const QString last = settings->value(QStringLiteral("host")).toString();
+    if (!last.isEmpty() &&
+        std::find(out.begin(), out.end(), last.toStdString()) == out.end()) {
+        out.insert(out.begin(), last.toStdString());
+    }
+    return out;
+}
+
+void LinkUi::RememberHost(const QString& host) {
+    QStringList hosts = settings->value(QStringLiteral("hosts")).toStringList();
+    hosts.removeAll(host);
+    hosts.prepend(host);
+    while (hosts.size() > 5) {
+        hosts.removeLast();
+    }
+    settings->setValue(QStringLiteral("hosts"), hosts);
+    settings->setValue(QStringLiteral("host"), host);
+    Get().SetKnownHosts(KnownHosts());
+}
+
 void LinkUi::OnConnect() {
     bool ok = false;
-    const QString last = settings->value(QStringLiteral("host")).toString();
-    const QString host = QInputDialog::getText(window, Q("ask_ip_title"), Q("ask_ip"),
-                                               QLineEdit::Normal, last, &ok)
+    // the last addresses to pick from; a new one can be typed
+    QStringList items;
+    for (const std::string& h : KnownHosts()) {
+        items << QString::fromStdString(h);
+    }
+    const QString host = QInputDialog::getItem(window, Q("ask_ip_title"), Q("ask_ip"), items, 0,
+                                               true, &ok)
                              .trimmed();
     if (!ok || host.isEmpty()) {
         return;
     }
-    settings->setValue(QStringLiteral("host"), host);
+    RememberHost(host);
     if (!JumpNeutralForConnect()) {
         return;
     }

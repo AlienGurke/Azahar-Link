@@ -175,6 +175,10 @@ enum LinkCommand
                                 settings (only the ones for user name, birthday, language,
                                 country; size at most 0x100)  out: the block's data.
                                 Older apps: LINK_ERR_BADCMD */
+    LINK_CMD_TITLEVER   = 46,/* in: u64 title id (e.g. a game's update, 0004000E...)  out: u16
+                                its installed version on the SD card (title version as in the
+                                TMD); LINK_ERR_NOTFOUND: not installed. Older apps:
+                                LINK_ERR_BADCMD */
     LINK_CMD_ARCLISTHASH= 32,/* like LINK_CMD_ARCLIST, but every entry is followed by a
                                 u64 FNV-1a 64 of the file (0 for folders), and the size
                                 is the file's own: one request per folder to see what
@@ -419,6 +423,20 @@ typedef struct LINK_PACKED LinkDirEntry
 
 /* UDP */
 #define LINK_UDP_HELLO      0x4F4C4548u /* "HELO" */
+/* Finding the 3DS without its address (a PC setting, off by default): the PC sends
+   LINK_UDP_FIND + a u32 nonce (8 bytes) as a broadcast to LINK_UDP_PORT; the 3DS app answers
+   the sender with a LinkFindReply. Older apps ignore it, so no new LINK_VERSION. */
+#define LINK_UDP_FIND       0x444E4946u /* "FIND" */
+#define LINK_UDP_HERE       0x45524548u /* "HERE" */
+
+typedef struct LINK_PACKED LinkFindReply
+{
+    uint32_t magic;          /* LINK_UDP_HERE */
+    uint32_t nonce;          /* as asked */
+    uint32_t version;        /* LINK_VERSION */
+    char     name[24];       /* "New 3DS" / "3DS", as in LinkHelloResp */
+    char     console[24];    /* "3ds-<console id>" as in the play time archive ("" if not known yet) */
+} LinkFindReply;
 
 /* 3DS HID bits we forward. The low 12 bits match the DS key layout 1:1
    (A B Select Start Right Left Up Down R L X Y). */
