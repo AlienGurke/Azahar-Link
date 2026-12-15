@@ -680,6 +680,8 @@ std::string Text(const char* key) {
         {"save_progress_title", {"3DS Link", "3DS Link"}},
         {"save_reading", {"Reading the save", "Lese Spielstand"}},
         {"save_reading_ext", {"Reading extra data", "Lese Extradaten"}},
+        {"save_arc_save", {"save", "Spielstand"}},
+        {"save_arc_ext", {"extra data", "Extradaten"}},
         {"save_backup", {"Making the backup...", "Lege das Backup an..."}},
         {"save_writing", {"Putting the save into Azahar...", "Übernehme den Spielstand in Azahar..."}},
         {"save_done", {"Save loaded from the 3DS (%1 KB)", "Spielstand vom 3DS geladen (%1 KB)"}},
@@ -1476,10 +1478,14 @@ void Client::ReadConsoleClock() {
 // where Azahar's Mii selector reads it. Games like Pokemon Rumble World need a Mii.
 void Client::NoteArcResult(uint16_t status, const std::vector<uint8_t>& out) {
     uint32_t code = 0;
+    std::string name;
     if (status != LINK_OK && out.size() >= 4) {
         std::memcpy(&code, out.data(), 4);
+        name.assign(reinterpret_cast<const char*>(out.data()) + 4, out.size() - 4);
     }
     last_arc_result = code;
+    std::scoped_lock lock{last_arc_mutex};
+    last_arc_name = std::move(name);
 }
 
 bool Client::Titles(std::vector<uint64_t>& sd, std::vector<uint64_t>& card, uint16_t& status) {

@@ -109,7 +109,13 @@ int ReadTree(Client& client, const LinkArchiveReq& archive, Tree& tree, std::str
             return -1;
         }
         if (status != LINK_OK) {
-            error = fmt::format("{} ({}: {})", Text("save_read_failed"), dir, status);
+            // which archive, the 3DS's result code and (newer apps) the file it stopped at
+            const std::string file = client.LastArcName();
+            error = fmt::format("{} ({} {}: {}, 0x{:08X}{})", Text("save_read_failed"),
+                                Text(archive.archive == LINK_ARCHIVE_EXTDATA ? "save_arc_ext"
+                                                                             : "save_arc_save"),
+                                dir, status, client.LastArcResult(),
+                                file.empty() ? std::string{} : ", " + file);
             return -1;
         }
         first = false;

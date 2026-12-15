@@ -219,6 +219,11 @@ public:
     uint32_t LastArcResult() const {
         return last_arc_result.load();
     }
+    /// The file the last archive call failed on (newer 3DS apps send it), or empty.
+    std::string LastArcName() const {
+        std::scoped_lock lock{last_arc_mutex};
+        return last_arc_name;
+    }
     /// Title ids installed on the SD card and on the game card.
     bool Titles(std::vector<uint64_t>& sd, std::vector<uint64_t>& card, uint16_t& status);
     /// any request (the play time exchange uses the SD card commands); timeout_ms: how long
@@ -518,6 +523,8 @@ private:
     void ReadConsoleClock();
 
     std::atomic<uint32_t> last_arc_result{0};
+    mutable std::mutex last_arc_mutex;
+    std::string last_arc_name;
     std::atomic<bool> arc_compressed{true}; // the app knows LINK_CMD_ARCREADZ
     void NoteArcResult(uint16_t status, const std::vector<uint8_t>& out);
 
