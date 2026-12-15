@@ -50,6 +50,8 @@
 #include "video_core/renderer_base.h"
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QTableWidget>
 #include <QScreen>
 #include <QTextBrowser>
 #include <QVBoxLayout>
@@ -71,6 +73,14 @@
 namespace Link {
 
 namespace {
+// "14:32" (for the 3DS's status line)
+std::string ClockNow() {
+    const std::time_t now = std::time(nullptr);
+    char text[8];
+    std::strftime(text, sizeof(text), "%H:%M", std::localtime(&now));
+    return text;
+}
+
 QString Q(const char* key) {
     return QString::fromStdString(Text(key));
 }
@@ -276,6 +286,9 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
 
     // connection: on start, pauses, what comes from the 3DS on every connect
     auto_action = add_check(conn_menu, "autoconnect", "autoconnect", [](bool) {}, false);
+    use_saved_action = add_check(conn_menu, "opt_use_saved", "use_saved", [](bool) {}, false);
+    QAction* edit_saved = add_action(conn_menu, "edit_saved");
+    connect(edit_saved, &QAction::triggered, this, [this] { EditSaved3DS(); });
     add_check(conn_menu, "opt_find3ds", "find_3ds", [](bool on) { Get().option_find = on; },
               false);
     add_check(conn_menu, "opt_pause_loss", "pause_on_loss", [this](bool on) { pause_on_loss = on; });
@@ -579,13 +592,12 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
         QMetaObject::invokeMethod(this, [this, found] { RememberHost(QString::fromStdString(found)); },
                                   Qt::QueuedConnection);
     };
-    const QString host = settings->value(QStringLiteral("host")).toString();
     Log("menu ready (" + SinceStart() + ")");
-    if (auto_action->isChecked() && !host.isEmpty()) {
+    if (auto_action->isChecked()) {
         // (a time jump: asked once the window is there)
-        QTimer::singleShot(0, this, [this, host] {
+        QTimer::singleShot(0, this, [this] {
             if (JumpNeutralForConnect()) {
-                Get().Connect(host.toStdString());
+                ConnectAutomatically();
             }
         });
     }
@@ -696,7 +708,11 @@ void LinkUi::AfterShutdown(QWidget* parent) {
     std::thread worker([&] {
         result = ExportSaveTo3DS(
             program_id, extdata_id,
-            [&progress](const std::string& text) {
+            [&progress, told = false](const std::string& text) mutable {
+                if (!told && text != Text("write_checking")) {
+                    told = true; // the 3DS shows it in its status line
+                    Get().SetStatusText(Text("save_writing_3ds"));
+                }
                 QMetaObject::invokeMethod(
                     &progress,
                     [&progress, label = QString::fromStdString(text)] {
@@ -706,6 +722,11 @@ void LinkUi::AfterShutdown(QWidget* parent) {
             },
             !live_wrote); // after writes while playing, the 3DS state before is already kept
         live_wrote = false;
+        if (result.outcome == SaveExportResult::Outcome::Written) {
+            Get().SetStatusText(Format(Text("save_written_3ds"), ClockNow()));
+        } else if (result.outcome != SaveExportResult::Outcome::NothingToDo) {
+            Get().SetStatusText(Text("save_not_written_3ds"));
+        }
         QMetaObject::invokeMethod(&loop, "quit", Qt::QueuedConnection);
     });
     loop.exec();
@@ -919,41 +940,65 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
     }
 }
 
-// the addresses connected to, newest first (at most 5)
+// the saved 3DS ("3DS Link > Connection > Saved 3DS...": "name|address" each)
+std::vector<std::pair<QString, QString>> LinkUi::Saved3DS() const {
+    std::vector<std::pair<QString, QString>> out;
+    for (const QString& e : settings->value(QStringLiteral("saved_3ds")).toStringList()) {
+        const int bar = e.lastIndexOf(QLatin1Char('|'));
+        const QString ip = (bar >= 0 ? e.mid(bar + 1) : e).trimmed();
+        if (!ip.isEmpty()) {
+            out.emplace_back(bar >= 0 ? e.left(bar) : QString(), ip);
+        }
+    }
+    return out;
+}
+
+// the addresses a 3DS found on the network may be: the saved ones (if used) and the last one
 std::vector<std::string> LinkUi::KnownHosts() const {
     std::vector<std::string> out;
-    for (const QString& h : settings->value(QStringLiteral("hosts")).toStringList()) {
-        out.push_back(h.toStdString());
-    }
     const QString last = settings->value(QStringLiteral("host")).toString();
-    if (!last.isEmpty() &&
-        std::find(out.begin(), out.end(), last.toStdString()) == out.end()) {
-        out.insert(out.begin(), last.toStdString());
+    if (!last.isEmpty()) {
+        out.push_back(last.toStdString());
+    }
+    if (use_saved_action && use_saved_action->isChecked()) {
+        for (const auto& [name, ip] : Saved3DS()) {
+            if (std::find(out.begin(), out.end(), ip.toStdString()) == out.end()) {
+                out.push_back(ip.toStdString());
+            }
+        }
     }
     return out;
 }
 
 void LinkUi::RememberHost(const QString& host) {
-    QStringList hosts = settings->value(QStringLiteral("hosts")).toStringList();
-    hosts.removeAll(host);
-    hosts.prepend(host);
-    while (hosts.size() > 5) {
-        hosts.removeLast();
-    }
-    settings->setValue(QStringLiteral("hosts"), hosts);
     settings->setValue(QStringLiteral("host"), host);
     Get().SetKnownHosts(KnownHosts());
 }
 
+// on start (setting): the saved 3DS in turn if they are used, else the last address
+void LinkUi::ConnectAutomatically() {
+    std::vector<std::string> list;
+    if (use_saved_action && use_saved_action->isChecked()) {
+        for (const auto& [name, ip] : Saved3DS()) {
+            list.push_back(ip.toStdString());
+        }
+    }
+    if (list.empty()) {
+        const QString host = settings->value(QStringLiteral("host")).toString();
+        if (host.isEmpty()) {
+            return;
+        }
+        list.push_back(host.toStdString());
+    }
+    Get().SetKnownHosts(KnownHosts());
+    Get().Connect(list.front(), list);
+}
+
 void LinkUi::OnConnect() {
     bool ok = false;
-    // the last addresses to pick from; a new one can be typed
-    QStringList items;
-    for (const std::string& h : KnownHosts()) {
-        items << QString::fromStdString(h);
-    }
-    const QString host = QInputDialog::getItem(window, Q("ask_ip_title"), Q("ask_ip"), items, 0,
-                                               true, &ok)
+    const QString last = settings->value(QStringLiteral("host")).toString();
+    const QString host = QInputDialog::getText(window, Q("ask_ip_title"), Q("ask_ip"),
+                                               QLineEdit::Normal, last, &ok)
                              .trimmed();
     if (!ok || host.isEmpty()) {
         return;
@@ -963,6 +1008,61 @@ void LinkUi::OnConnect() {
         return;
     }
     Get().Connect(host.toStdString());
+}
+
+// the list of saved 3DS: a name and an address each
+void LinkUi::EditSaved3DS() {
+    QDialog dlg(window);
+    dlg.setWindowTitle(Q("edit_saved_title"));
+    auto* layout = new QVBoxLayout(&dlg);
+    auto* intro = new QLabel(Q("edit_saved_intro"), &dlg);
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+    auto* table = new QTableWidget(0, 2, &dlg);
+    table->setHorizontalHeaderLabels({Q("saved_name"), Q("saved_ip")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->setVisible(false);
+    for (const auto& [name, ip] : Saved3DS()) {
+        const int r = table->rowCount();
+        table->insertRow(r);
+        table->setItem(r, 0, new QTableWidgetItem(name));
+        table->setItem(r, 1, new QTableWidgetItem(ip));
+    }
+    layout->addWidget(table);
+    auto* row_buttons = new QDialogButtonBox(&dlg);
+    QPushButton* add = row_buttons->addButton(Q("saved_add"), QDialogButtonBox::ActionRole);
+    QPushButton* remove = row_buttons->addButton(Q("saved_remove"), QDialogButtonBox::ActionRole);
+    layout->addWidget(row_buttons);
+    auto* ok_cancel = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    layout->addWidget(ok_cancel);
+    connect(add, &QPushButton::clicked, &dlg, [table] {
+        const int r = table->rowCount();
+        table->insertRow(r);
+        table->setItem(r, 0, new QTableWidgetItem(QString()));
+        table->setItem(r, 1, new QTableWidgetItem(QString()));
+        table->editItem(table->item(r, 0));
+    });
+    connect(remove, &QPushButton::clicked, &dlg, [table] {
+        if (table->currentRow() >= 0) {
+            table->removeRow(table->currentRow());
+        }
+    });
+    connect(ok_cancel, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(ok_cancel, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    dlg.resize(460, 300);
+    if (dlg.exec() != QDialog::Accepted) {
+        return;
+    }
+    QStringList list;
+    for (int r = 0; r < table->rowCount(); r++) {
+        const QString name = table->item(r, 0) ? table->item(r, 0)->text().trimmed() : QString();
+        const QString ip = table->item(r, 1) ? table->item(r, 1)->text().trimmed() : QString();
+        if (!ip.isEmpty()) {
+            list << QString(name).remove(QLatin1Char('|')) + QLatin1Char('|') + ip;
+        }
+    }
+    settings->setValue(QStringLiteral("saved_3ds"), list);
+    Get().SetKnownHosts(KnownHosts());
 }
 
 // the clock of the 3DS for Azahar's games (3DS Link > Clock)
@@ -1380,7 +1480,18 @@ void LinkUi::LiveWrite() {
     const bool backup = !live_wrote; // the first write of a session keeps the 3DS state
     live_thread = std::thread([this, pid, ext, backup] {
         live_result = ExportSaveTo3DS(
-            pid, ext, [](const std::string&) {}, backup);
+            pid, ext,
+            [told = false](const std::string& step) mutable {
+                // once, when something is really written (not for the first check)
+                if (!told && step != Text("write_checking")) {
+                    told = true;
+                    Get().SetStatusText(Text("save_writing_3ds"));
+                }
+            },
+            backup);
+        if (live_result.outcome == SaveExportResult::Outcome::Written) {
+            Get().SetStatusText(Format(Text("save_written_3ds"), ClockNow()));
+        }
         live_busy = false;
     });
 }

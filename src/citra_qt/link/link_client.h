@@ -56,7 +56,9 @@ public:
 
     /// Starts connecting in the background (returns at once). Keeps reconnecting
     /// until Disconnect, e.g. after the 3DS was closed and opened again.
-    void Connect(const std::string& host);
+    /// `others`: the saved 3DS - while `host` does not answer, the next one of them is tried
+    /// (every 3 tries)
+    void Connect(const std::string& host, const std::vector<std::string>& others = {});
     void Disconnect();
 
     State GetState() const {
@@ -493,6 +495,7 @@ private:
     std::mutex host_mutex;
     std::string current_host;
     std::vector<std::string> known_hosts;
+    std::vector<std::string> rotate_hosts; // the saved 3DS tried in turn (see Connect)
 
     std::mutex msg_mutex;
     std::deque<std::string> messages;

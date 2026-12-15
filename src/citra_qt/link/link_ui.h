@@ -56,9 +56,12 @@ public:
 
 private:
     void OnConnect();
-    /// the addresses connected to before, newest first; a new one goes to the front
+    /// the saved 3DS (name, address); the addresses a found 3DS may have; the last address
+    std::vector<std::pair<QString, QString>> Saved3DS() const;
     std::vector<std::string> KnownHosts() const;
     void RememberHost(const QString& host);
+    void ConnectAutomatically();
+    void EditSaved3DS();
     void OnDisconnect();
     void OnAutoConnect(bool on);
     void Poll();
@@ -106,6 +109,7 @@ private:
     QAction* connect_action;
     QAction* disconnect_action;
     QAction* auto_action;
+    QAction* use_saved_action = nullptr;
     QLabel* status_label;
     QTimer* timer;
     GameList* game_list = nullptr;

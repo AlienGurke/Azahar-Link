@@ -441,7 +441,7 @@ std::string Language() {
     "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n" \
     "- Language, Debug (write log; complete only once Azahar is closed)\n" \
     "# Good to know\n" \
-    "- The 3DS got a new address from the router: 3DS Link > Connection > \"Look for the 3DS on the network when it does not answer\" finds it by itself (off by default; the router must let devices see each other). Connect... lists the last addresses\n" \
+    "- The 3DS got a new address from the router: 3DS Link > Connection > \"Look for the 3DS on the network when it does not answer\" finds it by itself (off by default; the router must let devices see each other). Several 3DS: 3DS Link > Connection > Saved 3DS...\n" \
     "- Graphics: Vulkan rather than OpenGL (Emulation > Configure... > Graphics > Graphics API) - with OpenGL the outlines are shifted in some games, e.g. Pokemon Rumble World\n" \
     "- Sharper picture: Emulation > Configure... > Graphics > Enhancements > raise the Internal Resolution; the Texture Filter xBRZ also smooths edges in the textures\n" \
     "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > Enable audio stretching\n" \
@@ -481,7 +481,7 @@ std::string Language() {
     "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n" \
     "- Sprache, Debug (Log schreiben; vollständig erst, wenn Azahar geschlossen ist)\n" \
     "# Gut zu wissen\n" \
-    "- Der 3DS hat vom Router eine neue Adresse bekommen: 3DS Link > Verbindung > „3DS im Netz suchen, wenn er nicht antwortet“ findet ihn von selbst (standardmäßig aus; der Router muss die Geräte einander sehen lassen). Verbinden... zeigt die letzten Adressen zur Auswahl\n" \
+    "- Der 3DS hat vom Router eine neue Adresse bekommen: 3DS Link > Verbindung > „3DS im Netz suchen, wenn er nicht antwortet“ findet ihn von selbst (standardmäßig aus; der Router muss die Geräte einander sehen lassen). Mehrere 3DS: 3DS Link > Verbindung > Gespeicherte 3DS...\n" \
     "- Grafik: Vulkan statt OpenGL (Emulation > Konfigurieren... > Grafik > Grafik-API) – mit OpenGL sind in manchen Spielen die Umrisse verschoben, z. B. in Pokémon Rumble World\n" \
     "- Schärferes Bild: Emulation > Konfigurieren... > Grafik > Verbesserungen > Interne Auflösung erhöhen; der Texturenfilter xBRZ glättet zusätzlich Kanten in den Texturen\n" \
     "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > Konfigurieren... > Ton > Audiodehnung aktivieren\n" \
@@ -584,6 +584,9 @@ std::string Text(const char* key) {
         {"notes_screenshot", {"Screenshot saved", "Screenshot gespeichert"}},
         {"shot_saved", {"3DS Link: screenshot saved: %1", "3DS Link: Screenshot gespeichert: %1"}},
         {"shot_saved_3ds", {"Screenshot saved", "Screenshot gespeichert"}},
+        {"save_writing_3ds", {"Writing save - don't switch off the 3DS", "Spielstand wird geschrieben – 3DS nicht ausschalten"}},
+        {"save_written_3ds", {"Save written %1", "Spielstand geschrieben %1"}},
+        {"save_not_written_3ds", {"Save not written - see Azahar", "Spielstand nicht geschrieben – siehe Azahar"}},
         {"shot_failed", {"3DS Link: screenshot failed", "3DS Link: Screenshot fehlgeschlagen"}},
         {"pause_loss", {"3DS Link: game paused - the 3DS is gone (continues when you are back in "
                         "the game on the 3DS)",
@@ -643,6 +646,16 @@ std::string Text(const char* key) {
         {"update_differ",
          {"The game's update differs: on the 3DS %1, on the PC %2.\n\nA save written by a newer version can be a problem for an older one. Start anyway?\n\n(The same version on both: install the update on the PC too.)",
           "Das Update des Spiels ist verschieden: auf dem 3DS %1, am PC %2.\n\nEin Spielstand, den eine neuere Version geschrieben hat, kann in einer älteren Probleme machen. Trotzdem starten?\n\n(Gleiche Version auf beiden: das Update auch am PC installieren.)"}},
+        {"opt_use_saved", {"Connect to the saved 3DS", "Mit den gespeicherten 3DS verbinden"}},
+        {"edit_saved", {"Saved 3DS...", "Gespeicherte 3DS..."}},
+        {"edit_saved_title", {"Saved 3DS", "Gespeicherte 3DS"}},
+        {"edit_saved_intro",
+         {"With \"Connect to the saved 3DS\" on, connecting on start tries these one after the other until one answers. \"Connect...\" still connects to the one address typed.",
+          "Ist „Mit den gespeicherten 3DS verbinden“ an, versucht das Verbinden beim Start diese nacheinander, bis einer antwortet. „Verbinden...“ verbindet weiter mit der einen eingegebenen Adresse."}},
+        {"saved_name", {"Name", "Name"}},
+        {"saved_ip", {"IP address", "IP-Adresse"}},
+        {"saved_add", {"Add", "Hinzufügen"}},
+        {"saved_remove", {"Remove", "Entfernen"}},
         {"opt_find3ds", {"Look for the 3DS on the network when it does not answer",
                          "3DS im Netz suchen, wenn er nicht antwortet"}},
         {"found_3ds", {"3DS found at %1 - connecting there", "3DS unter %1 gefunden – verbinde dorthin"}},
@@ -890,11 +903,12 @@ std::string Client::GetHost() {
     return current_host;
 }
 
-void Client::Connect(const std::string& host) {
+void Client::Connect(const std::string& host, const std::vector<std::string>& others) {
     Disconnect();
     {
         std::scoped_lock lock{host_mutex};
         current_host = host;
+        rotate_hosts = others;
     }
     stop_requested = false;
     state = State::Connecting;
@@ -2089,6 +2103,29 @@ void Client::Worker(std::string host) {
                     if (on_host_found) {
                         on_host_found(host);
                     }
+                }
+            }
+        }
+        // the saved 3DS: while this one does not answer, the next of the list every 3 tries
+        // (before the first connection only - once connected, it stays with that 3DS)
+        if (!ever_connected && failed_tries > 0 && failed_tries % 3 == 0) {
+            std::vector<std::string> list;
+            {
+                std::scoped_lock lock{host_mutex};
+                list = rotate_hosts;
+            }
+            if (list.size() > 1) {
+                auto it = std::find(list.begin(), list.end(), host);
+                const std::string next =
+                    (it == list.end() || std::next(it) == list.end()) ? list.front() : *std::next(it);
+                sockaddr_in addr = {};
+                if (next != host && Resolve(next, LINK_TCP_PORT, addr)) {
+                    Log(fmt::format("saved 3DS: {} does not answer - trying {}", host, next));
+                    host = next;
+                    tcp_addr = addr;
+                    port_index = 0;
+                    std::scoped_lock lock{host_mutex};
+                    current_host = host;
                 }
             }
         }

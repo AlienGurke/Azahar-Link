@@ -1028,7 +1028,31 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
     if (SameAsFolder(save, save_dir) && fs::exists(save_meta) &&
         (ext_found == 0 || (SameAsFolder(ext, ext_dir / "user") && fs::exists(ext_dir / "metadata"))) &&
         fs::exists(cache / "save")) {
-        WriteCacheInfo(cache, save_media, ext_found > 0);
+        // the cache is the base for writing back: it must hold what the 3DS has now. (15.12.:
+        // extdata read for the first time came here with no extdata in the cache - every write
+        // back then stopped with "not loaded from the 3DS")
+        bool ext_cached = ext_found > 0;
+        for (const auto& [tree, name, wanted] :
+             {std::tuple{&save, "save", true}, std::tuple{&ext, "extdata", ext_found > 0}}) {
+            const fs::path dst = cache / name;
+            if (!wanted || SameAsFolder(*tree, dst)) {
+                continue;
+            }
+            std::error_code ec2;
+            fs::path tmp = dst;
+            tmp += U8(".new");
+            fs::remove_all(tmp, ec2);
+            if (!WriteTree(*tree, tmp) || !SwapIn(tmp, dst)) {
+                fs::remove_all(tmp, ec2);
+                fs::remove_all(dst, ec2); // never keep a cache that may not match
+                if (tree == &ext) {
+                    ext_cached = false; // then the extdata is not written back either
+                } else {
+                    Log("save: cache not written - the next write back is refused");
+                }
+            }
+        }
+        WriteCacheInfo(cache, save_media, ext_cached);
         result.outcome = SaveImportResult::Outcome::Imported;
         result.message = Text("save_same");
         Log(fmt::format("save: Azahar has the same save already, {:.1f} s", seconds()));
