@@ -693,10 +693,11 @@ std::vector<std::string> Step(const Transport& t, const Config& c) {
         again_soon = false;
         g_next = end + kAgainMs;
     }
-    if (again_soon) {
+    // marked from outside while the exchange went on (a game ended) - read before this round
+    // marks itself, so its own waits above (60 s after failures) are kept
+    const bool marked = g_dirty.exchange(again_soon);
+    if (marked) {
         g_dirty = true;
-    }
-    if (g_dirty) {
         // marked while the exchange went on (a game ended): soon
         int64_t next = g_next.load();
         while (next > end + 3000 && !g_next.compare_exchange_weak(next, end + 3000)) {

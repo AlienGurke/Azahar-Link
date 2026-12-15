@@ -162,11 +162,13 @@ public:
     /// "Look for the 3DS on the network when it does not answer" (off by default)
     std::atomic<bool> option_find{false};
     /// the 3DS was found at another address (called from the worker thread)
-    std::function<void(const std::string& host)> on_host_found;
+    std::function<void(const std::string& host, const std::string& console)> on_host_found;
     /// addresses the user connected to before (newest first): a found 3DS among them wins
-    void SetKnownHosts(const std::vector<std::string>& hosts) {
+    void SetKnownHosts(const std::vector<std::string>& hosts,
+                       const std::vector<std::string>& consoles) {
         std::scoped_lock lock{host_mutex};
         known_hosts = hosts;
+        known_consoles = consoles;
     }
     std::atomic<bool> option_system_data{true}; // take missing system data from the 3DS
     std::atomic<bool> option_tile20{false};     // tiles: 20 a second for 30 fps games too
@@ -495,6 +497,7 @@ private:
     std::mutex host_mutex;
     std::string current_host;
     std::vector<std::string> known_hosts;
+    std::vector<std::string> known_consoles; // "3ds-<id>" of the 3DS found before
     std::vector<std::string> rotate_hosts; // the saved 3DS tried in turn (see Connect)
 
     std::mutex msg_mutex;

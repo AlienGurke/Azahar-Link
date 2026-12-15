@@ -59,6 +59,7 @@ private:
     /// the saved 3DS (name, address); the addresses a found 3DS may have; the last address
     std::vector<std::pair<QString, QString>> Saved3DS() const;
     std::vector<std::string> KnownHosts() const;
+    std::vector<std::string> KnownConsoles() const;
     void RememberHost(const QString& host);
     void ConnectAutomatically();
     void EditSaved3DS();

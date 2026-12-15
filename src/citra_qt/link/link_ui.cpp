@@ -286,7 +286,11 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
 
     // connection: on start, pauses, what comes from the 3DS on every connect
     auto_action = add_check(conn_menu, "autoconnect", "autoconnect", [](bool) {}, false);
-    use_saved_action = add_check(conn_menu, "opt_use_saved", "use_saved", [](bool) {}, false);
+    use_saved_action = add_check(conn_menu, "opt_use_saved", "use_saved", [this](bool) {
+        if (use_saved_action) {
+            Get().SetKnownHosts(KnownHosts(), KnownConsoles());
+        }
+    }, false);
     QAction* edit_saved = add_action(conn_menu, "edit_saved");
     connect(edit_saved, &QAction::triggered, this, [this] { EditSaved3DS(); });
     add_check(conn_menu, "opt_find3ds", "find_3ds", [](bool on) { Get().option_find = on; },
@@ -587,10 +591,21 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
 
     // the addresses connected to before (a 3DS found on the network among them is taken), and a
     // 3DS found at a new address: remembered for the next start
-    Get().SetKnownHosts(KnownHosts());
-    Get().on_host_found = [this](const std::string& found) {
-        QMetaObject::invokeMethod(this, [this, found] { RememberHost(QString::fromStdString(found)); },
-                                  Qt::QueuedConnection);
+    Get().SetKnownHosts(KnownHosts(), KnownConsoles());
+    Get().on_host_found = [this](const std::string& found, const std::string& console) {
+        QMetaObject::invokeMethod(
+            this,
+            [this, found, console] {
+                if (!console.empty()) {
+                    QStringList ids = settings->value(QStringLiteral("known_3ds_consoles")).toStringList();
+                    if (!ids.contains(QString::fromStdString(console))) {
+                        ids << QString::fromStdString(console);
+                        settings->setValue(QStringLiteral("known_3ds_consoles"), ids);
+                    }
+                }
+                RememberHost(QString::fromStdString(found));
+            },
+            Qt::QueuedConnection);
     };
     Log("menu ready (" + SinceStart() + ")");
     if (auto_action->isChecked()) {
@@ -724,7 +739,8 @@ void LinkUi::AfterShutdown(QWidget* parent) {
         live_wrote = false;
         if (result.outcome == SaveExportResult::Outcome::Written) {
             Get().SetStatusText(Format(Text("save_written_3ds"), ClockNow()));
-        } else if (result.outcome != SaveExportResult::Outcome::NothingToDo) {
+        } else if (result.outcome != SaveExportResult::Outcome::NothingToDo &&
+                   result.outcome != SaveExportResult::Outcome::Protected) {
             Get().SetStatusText(Text("save_not_written_3ds"));
         }
         QMetaObject::invokeMethod(&loop, "quit", Qt::QueuedConnection);
@@ -762,7 +778,7 @@ void LinkUi::AfterShutdown(QWidget* parent) {
 
 // the version of the game's update Azahar would use (installed in its SD card), -1: none
 static int PcUpdateVersion(u64 update_tid, const std::string& game_path) {
-    (void)game_path; // (Azahar Link Plus also looks next to the game)
+    (void)game_path;
     const std::string tmd_path =
         Service::AM::GetTitleMetadataPath(Service::FS::MediaType::SDMC, update_tid);
     if (!FileUtil::Exists(tmd_path)) {
@@ -819,7 +835,15 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
         uint16_t on_3ds = 0;
         const int known = Get().TitleVersion(update_tid, on_3ds);
         const int on_pc = PcUpdateVersion(update_tid, filename.toStdString());
-        const bool differ = known == 1 ? on_pc != on_3ds : (known == 0 && on_pc >= 0);
+        bool differ = known == 1 && on_pc != on_3ds;
+        if (known == 0 && on_pc >= 0) {
+            // no update on the 3DS: only worth a word if the game itself is there
+            std::vector<uint64_t> sd, card;
+            uint16_t st = 0;
+            differ = Get().Titles(sd, card, st) && st == LINK_OK &&
+                     (std::find(sd.begin(), sd.end(), program_id) != sd.end() ||
+                      std::find(card.begin(), card.end(), program_id) != card.end());
+        }
         if (known >= 0) {
             Log(fmt::format("update {:016X}: 3DS {}, PC {}", update_tid,
                             known == 1 ? fmt::format("v{}", on_3ds) : std::string("none"),
@@ -970,9 +994,18 @@ std::vector<std::string> LinkUi::KnownHosts() const {
     return out;
 }
 
+// the 3DS consoles found on the network before ("3ds-<id>"): only those are taken by the search
+std::vector<std::string> LinkUi::KnownConsoles() const {
+    std::vector<std::string> out;
+    for (const QString& c : settings->value(QStringLiteral("known_3ds_consoles")).toStringList()) {
+        out.push_back(c.toStdString());
+    }
+    return out;
+}
+
 void LinkUi::RememberHost(const QString& host) {
     settings->setValue(QStringLiteral("host"), host);
-    Get().SetKnownHosts(KnownHosts());
+    Get().SetKnownHosts(KnownHosts(), KnownConsoles());
 }
 
 // on start (setting): the saved 3DS in turn if they are used, else the last address
@@ -983,14 +1016,18 @@ void LinkUi::ConnectAutomatically() {
             list.push_back(ip.toStdString());
         }
     }
+    // the address that worked last first (if it is one of them)
+    const std::string last = settings->value(QStringLiteral("host")).toString().toStdString();
+    if (const auto it = std::find(list.begin(), list.end(), last); it != list.end()) {
+        std::rotate(list.begin(), it, std::next(it));
+    }
     if (list.empty()) {
-        const QString host = settings->value(QStringLiteral("host")).toString();
-        if (host.isEmpty()) {
+        if (last.empty()) {
             return;
         }
-        list.push_back(host.toStdString());
+        list.push_back(last);
     }
-    Get().SetKnownHosts(KnownHosts());
+    Get().SetKnownHosts(KnownHosts(), KnownConsoles());
     Get().Connect(list.front(), list);
 }
 
@@ -1062,7 +1099,7 @@ void LinkUi::EditSaved3DS() {
         }
     }
     settings->setValue(QStringLiteral("saved_3ds"), list);
-    Get().SetKnownHosts(KnownHosts());
+    Get().SetKnownHosts(KnownHosts(), KnownConsoles());
 }
 
 // the clock of the 3DS for Azahar's games (3DS Link > Clock)

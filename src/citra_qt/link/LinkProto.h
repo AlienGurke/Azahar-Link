@@ -730,6 +730,7 @@ static inline uint8_t linkCauchy(int j, int i, int m)
 #ifdef __cplusplus
 static_assert(sizeof(LinkHeader) == 16, "LinkHeader size");
 static_assert(sizeof(LinkInputPacket) == 48, "LinkInputPacket size");
+static_assert(sizeof(LinkFindReply) == 60, "LinkFindReply size");
 static_assert(sizeof(LinkFramePacket) == 20, "LinkFramePacket size");
 static_assert(sizeof(LinkVideoNack) == 20, "LinkVideoNack size");
 static_assert(sizeof(LinkStreamBlock) == 12, "LinkStreamBlock size");

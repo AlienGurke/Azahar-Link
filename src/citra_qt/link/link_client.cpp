@@ -1519,7 +1519,8 @@ void Client::NoteArcResult(uint16_t status, const std::vector<uint8_t>& out) {
 int Client::TitleVersion(uint64_t title_id, uint16_t& version) {
     uint16_t status = 0;
     std::vector<uint8_t> out;
-    if (!Request(LINK_CMD_TITLEVER, &title_id, sizeof(title_id), status, &out, 5000)) {
+    // (asked on the GUI thread before a game starts: a short wait)
+    if (!Request(LINK_CMD_TITLEVER, &title_id, sizeof(title_id), status, &out, 1500)) {
         return -1;
     }
     if (status == LINK_ERR_NOTFOUND) {
@@ -2067,48 +2068,75 @@ void Client::Worker(std::string host) {
         }
         // the setting "look for the 3DS on the network": after a few tries, then about every
         // half minute - the 3DS may have got another address from the router
-        if (option_find && (failed_tries == 3 || (failed_tries > 3 && failed_tries % 40 == 3))) {
+        // (not while knocking fast after a loss: the 3DS comes back at its address, and the
+        // search would only hold the reconnect up)
+        bool found_now = false;
+        if (option_find && lost_at == 0 && !stop_requested &&
+            (failed_tries == 3 || (failed_tries > 3 && failed_tries % 40 == 3))) {
             const auto found = Find3DS(1000);
-            std::vector<std::string> known;
+            std::vector<std::string> known, consoles;
             {
                 std::scoped_lock lock{host_mutex};
                 known = known_hosts;
+                consoles = known_consoles;
             }
+            // which answer is taken: an address this PC knows, else a 3DS whose console this PC
+            // was found with before; the very first time (none known yet) the only one answering.
+            // Never a stranger's 3DS on a shared network once this PC knows its own.
             const Found3DS* pick = nullptr;
             for (const auto& f : found) {
                 Log(fmt::format("find: {} ({}, {}) answered", f.ip, f.name,
                                 f.console.empty() ? "-" : f.console));
-                if (!pick && std::find(known.begin(), known.end(), f.ip) != known.end()) {
-                    pick = &f; // one this PC knows
+            }
+            for (const auto& f : found) {
+                if (!pick && std::find(known.begin(), known.end(), f.ip) != known.end() &&
+                    (consoles.empty() || f.console.empty() ||
+                     std::find(consoles.begin(), consoles.end(), f.console) != consoles.end())) {
+                    pick = &f;
                 }
             }
-            if (!pick && found.size() == 1) {
-                pick = &found[0]; // the only 3DS on the network
+            for (const auto& f : found) {
+                if (!pick && !f.console.empty() &&
+                    std::find(consoles.begin(), consoles.end(), f.console) != consoles.end()) {
+                    pick = &f;
+                }
+            }
+            if (!pick && consoles.empty() && found.size() == 1) {
+                pick = &found[0]; // the first time: the only 3DS on the network
             }
             if (found.empty()) {
                 Log("find: no 3DS answered");
             } else if (!pick) {
-                Log("find: several 3DS answered, none of them known here - none taken");
+                Log("find: no 3DS this PC knows answered - none taken");
             } else if (pick->ip != host) {
                 sockaddr_in addr = {};
                 if (Resolve(pick->ip, LINK_TCP_PORT, addr)) {
                     Log(fmt::format("find: the 3DS is at {} now (was {})", pick->ip, host));
                     host = pick->ip;
                     tcp_addr = addr;
+                    port_index = 0;
+                    found_now = true;
                     {
                         std::scoped_lock lock{host_mutex};
                         current_host = host;
+                        // (tried in turn with the saved ones from now on)
+                        if (!rotate_hosts.empty() &&
+                            std::find(rotate_hosts.begin(), rotate_hosts.end(), host) ==
+                                rotate_hosts.end()) {
+                            rotate_hosts.insert(rotate_hosts.begin(), host);
+                        }
                     }
                     PushMessage(Format(Text("found_3ds"), host));
                     if (on_host_found) {
-                        on_host_found(host);
+                        on_host_found(host, pick->console);
                     }
                 }
             }
         }
         // the saved 3DS: while this one does not answer, the next of the list every 3 tries
-        // (before the first connection only - once connected, it stays with that 3DS)
-        if (!ever_connected && failed_tries > 0 && failed_tries % 3 == 0) {
+        // (before the first connection only - once connected, it stays with that 3DS); entries
+        // that are no address are passed over
+        if (!found_now && !ever_connected && failed_tries > 0 && failed_tries % 3 == 0) {
             std::vector<std::string> list;
             {
                 std::scoped_lock lock{host_mutex};
@@ -2116,16 +2144,20 @@ void Client::Worker(std::string host) {
             }
             if (list.size() > 1) {
                 auto it = std::find(list.begin(), list.end(), host);
-                const std::string next =
-                    (it == list.end() || std::next(it) == list.end()) ? list.front() : *std::next(it);
-                sockaddr_in addr = {};
-                if (next != host && Resolve(next, LINK_TCP_PORT, addr)) {
-                    Log(fmt::format("saved 3DS: {} does not answer - trying {}", host, next));
-                    host = next;
-                    tcp_addr = addr;
-                    port_index = 0;
-                    std::scoped_lock lock{host_mutex};
-                    current_host = host;
+                std::size_t idx = it == list.end() ? list.size() - 1
+                                                   : static_cast<std::size_t>(it - list.begin());
+                for (std::size_t step = 1; step < list.size(); step++) {
+                    const std::string& next = list[(idx + step) % list.size()];
+                    sockaddr_in addr = {};
+                    if (next != host && Resolve(next, LINK_TCP_PORT, addr)) {
+                        Log(fmt::format("saved 3DS: {} does not answer - trying {}", host, next));
+                        host = next;
+                        tcp_addr = addr;
+                        port_index = 0;
+                        std::scoped_lock lock{host_mutex};
+                        current_host = host;
+                        break;
+                    }
                 }
             }
         }
