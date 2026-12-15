@@ -444,7 +444,8 @@ std::string Language() {
     "- Sharper picture: Emulation > Configure... > Graphics > Enhancements > raise the Internal Resolution; the Texture Filter xBRZ also smooths edges in the textures\n" \
     "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > Enable audio stretching\n" \
     "- Screenshots from the 3DS menu are Azahar's own, in its resolution; they go to the Screenshots folder\n" \
-    "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n"
+    "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n" \
+    "- Remove an installed update or DLC: right-click the game > Uninstall > Update / DLC (the save stays)\n"
 #define HELP_DE \
     "# Auf dem 3DS\n" \
     "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten an/aus, Bild oben an/aus/aus (dunkel), DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
@@ -481,7 +482,8 @@ std::string Language() {
     "- Schärferes Bild: Emulation > Konfigurieren... > Grafik > Verbesserungen > Interne Auflösung erhöhen; der Texturenfilter xBRZ glättet zusätzlich Kanten in den Texturen\n" \
     "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > Konfigurieren... > Ton > Audiodehnung aktivieren\n" \
     "- Screenshots vom 3DS-Menü aus macht Azahar in seiner Auflösung; sie landen im Ordner Screenshots\n" \
-    "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft danach einfach weiter\n"
+    "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft danach einfach weiter\n" \
+    "- Installiertes Update oder DLC löschen: Rechtsklick auf das Spiel > Deinstallieren > Update / DLC (der Spielstand bleibt)\n"
 
 std::string Text(const char* key) {
     struct Entry {
