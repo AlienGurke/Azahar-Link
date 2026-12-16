@@ -642,6 +642,8 @@ std::string Text(const char* key) {
         {"disconnect", {"Disconnect", "Trennen"}},
         {"autoconnect", {"Connect automatically on start", "Beim Start automatisch verbinden"}},
         {"update_none", {"none", "keins"}},
+        {"update_encrypted",
+         {"v%1, but encrypted - Azahar cannot use it", "v%1, aber verschlüsselt – Azahar kann es nicht nutzen"}},
         {"update_differ_title", {"Different update", "Anderes Update"}},
         {"update_differ",
          {"The game's update differs: on the 3DS %1, on the PC %2.\n\nA save written by a newer version can be a problem for an older one. Start anyway?\n\n(The same version on both: install the update on the PC too.)",

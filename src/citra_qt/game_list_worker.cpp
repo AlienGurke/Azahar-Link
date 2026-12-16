@@ -66,6 +66,14 @@ void GameListWorker::AddFstEntriesToGameList(const std::string& dir_path, unsign
             u64 program_id = 0;
             loader->ReadProgramId(program_id);
 
+            // Azahar Link: an update or DLC in the folder is no game (it cannot be started - it
+            // showed as a second entry and started into a black screen); it is used from the
+            // folder or once installed
+            const u32 program_id_type = static_cast<u32>(program_id >> 32);
+            if (program_id_type == 0x0004000E || program_id_type == 0x0004008C) {
+                return true;
+            }
+
             u64 extdata_id = 0;
             loader->ReadExtdataId(extdata_id);
 

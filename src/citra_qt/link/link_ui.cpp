@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <thread>
+#include <array>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -777,8 +778,11 @@ void LinkUi::AfterShutdown(QWidget* parent) {
 }
 
 // the version of the game's update Azahar would use (installed in its SD card), -1: none
-static int PcUpdateVersion(u64 update_tid, const std::string& game_path) {
+// encrypted: installed, but its content is encrypted - Azahar cannot use it (the game then runs
+// without it)
+static int PcUpdateVersion(u64 update_tid, const std::string& game_path, bool& encrypted) {
     (void)game_path;
+    encrypted = false;
     const std::string tmd_path =
         Service::AM::GetTitleMetadataPath(Service::FS::MediaType::SDMC, update_tid);
     if (!FileUtil::Exists(tmd_path)) {
@@ -787,6 +791,14 @@ static int PcUpdateVersion(u64 update_tid, const std::string& game_path) {
     FileSys::TitleMetadata tmd;
     if (tmd.Load(tmd_path) != Loader::ResultStatus::Success) {
         return -1;
+    }
+    // the NCCH header of content 0: flags[7] bit 2 = no encryption
+    FileUtil::IOFile app(
+        Service::AM::GetTitleContentPath(Service::FS::MediaType::SDMC, update_tid, 0), "rb");
+    std::array<u8, 0x200> header{};
+    if (app.IsOpen() && app.ReadBytes(header.data(), header.size()) == header.size() &&
+        std::memcmp(header.data() + 0x100, "NCCH", 4) == 0 && (header[0x18F] & 0x4) == 0) {
+        encrypted = true;
     }
     return tmd.GetTitleVersion();
 }
@@ -834,9 +846,10 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
         const u64 update_tid = (program_id & 0xFFFFFFFFull) | 0x0004000E00000000ull;
         uint16_t on_3ds = 0;
         const int known = Get().TitleVersion(update_tid, on_3ds);
-        const int on_pc = PcUpdateVersion(update_tid, filename.toStdString());
-        bool differ = known == 1 && on_pc != on_3ds;
-        if (known == 0 && on_pc >= 0) {
+        bool pc_encrypted = false;
+        const int on_pc = PcUpdateVersion(update_tid, filename.toStdString(), pc_encrypted);
+        bool differ = known == 1 && (on_pc != on_3ds || pc_encrypted);
+        if (known == 0 && on_pc >= 0 && !pc_encrypted) {
             // no update on the 3DS: only worth a word if the game itself is there
             std::vector<uint64_t> sd, card;
             uint16_t st = 0;
@@ -847,11 +860,14 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
         if (known >= 0) {
             Log(fmt::format("update {:016X}: 3DS {}, PC {}", update_tid,
                             known == 1 ? fmt::format("v{}", on_3ds) : std::string("none"),
-                            on_pc >= 0 ? fmt::format("v{}", on_pc) : std::string("none")));
+                            on_pc >= 0 ? fmt::format("v{}{}", on_pc, pc_encrypted ? " (encrypted)" : "")
+                                       : std::string("none")));
         }
         if (differ) {
             const QString v3 = known == 1 ? QStringLiteral("v%1").arg(on_3ds) : Q("update_none");
-            const QString vp = on_pc >= 0 ? QStringLiteral("v%1").arg(on_pc) : Q("update_none");
+            const QString vp = on_pc < 0         ? Q("update_none")
+                               : pc_encrypted ? Q("update_encrypted").arg(on_pc)
+                                              : QStringLiteral("v%1").arg(on_pc);
             if (QMessageBox::question(parent, Q("update_differ_title"),
                                       Q("update_differ").arg(v3, vp)) != QMessageBox::Yes) {
                 return false;

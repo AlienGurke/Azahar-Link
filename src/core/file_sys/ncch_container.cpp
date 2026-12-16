@@ -714,6 +714,12 @@ Loader::ResultStatus NCCHContainer::ReadOverrideRomFS(std::shared_ptr<RomFSReade
 
 Loader::ResultStatus NCCHContainer::ReadProgramId(u64_le& program_id) {
     Loader::ResultStatus result = LoadHeader();
+    if (result == Loader::ResultStatus::ErrorEncrypted) {
+        // Azahar Link: the header itself is never encrypted - its id is known (so the game list
+        // can uninstall an encrypted installed title and leave out encrypted updates)
+        program_id = ncch_header.program_id;
+        return result;
+    }
     if (result != Loader::ResultStatus::Success)
         return result;
 
