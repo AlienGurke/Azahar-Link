@@ -1970,7 +1970,8 @@ struct Found3DS {
 
 // Asks the home network for 3DS Link apps: LINK_UDP_FIND as a broadcast to the input port
 // (to 255.255.255.255 and to the /24 network this PC sends from); every 3DS app answers.
-std::vector<Found3DS> Find3DS(int wait_ms) {
+// only_ip: asks just that address (which console is the connected 3DS)
+std::vector<Found3DS> Find3DS(int wait_ms, const std::string& only_ip = std::string()) {
     std::vector<Found3DS> found;
     const sock_t s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == static_cast<sock_t>(-1)) {
@@ -1983,13 +1984,23 @@ std::vector<Found3DS> Find3DS(int wait_ms) {
     bind(s, reinterpret_cast<sockaddr*>(&any), sizeof(any));
     const uint32_t nonce = static_cast<uint32_t>(NowMs()) ^ 0x5A17C0DEu;
     const uint32_t msg[2] = {LINK_UDP_FIND, nonce};
-    std::vector<uint32_t> targets = {0xFFFFFFFFu};
-    sockaddr_in probe = {};
-    probe.sin_family = AF_INET;
-    probe.sin_addr.s_addr = htonl(0x08080808u); // only to learn this PC's own address
-    uint32_t local = 0;
-    if (LocalAddressFor(probe, local)) {
-        targets.push_back((local & 0xFFFFFF00u) | 0xFFu);
+    std::vector<uint32_t> targets;
+    if (!only_ip.empty()) {
+        sockaddr_in one = {};
+        if (!Resolve(only_ip, LINK_UDP_PORT, one)) {
+            closesock(s);
+            return found;
+        }
+        targets.push_back(ntohl(one.sin_addr.s_addr));
+    } else {
+        targets.push_back(0xFFFFFFFFu);
+        sockaddr_in probe = {};
+        probe.sin_family = AF_INET;
+        probe.sin_addr.s_addr = htonl(0x08080808u); // only to learn this PC's own address
+        uint32_t local = 0;
+        if (LocalAddressFor(probe, local)) {
+            targets.push_back((local & 0xFFFFFF00u) | 0xFFu);
+        }
     }
     for (int round = 0; round < 2; round++) {
         for (const uint32_t t : targets) {
@@ -2057,6 +2068,7 @@ void Client::Worker(std::string host) {
     constexpr int64_t kFastKnockMs = 600000;   // 10 min: the lid may stay closed a while (a knock every ~0.65 s is cheap on the LAN)
     int64_t fast_until = 0; // knock fast until then (NowMs)
     int64_t lost_at = 0;    // the connection ended (0: not reconnecting after a loss)
+    bool console_learned = false; // the connected 3DS was asked which console it is
     int knock_tries = 0;    // tries since then
     int64_t first_answer_at = 0; // the 3DS first answered a knock after that (even "refused")
     unsigned fast_step = 0;
@@ -2073,7 +2085,9 @@ void Client::Worker(std::string host) {
         // (not while knocking fast after a loss: the 3DS comes back at its address, and the
         // search would only hold the reconnect up)
         bool found_now = false;
-        if (option_find && lost_at == 0 && !stop_requested &&
+        // (after a loss: only once the fast knocking is over - the 3DS may have come back with
+        // another address)
+        if (option_find && (lost_at == 0 || NowMs() >= fast_until) && !stop_requested &&
             (failed_tries == 3 || (failed_tries > 3 && failed_tries % 40 == 3))) {
             const auto found = Find3DS(1000);
             std::vector<std::string> known, consoles;
@@ -2438,6 +2452,24 @@ void Client::Worker(std::string host) {
         ever_connected = true;
         failed_tries = 0;
         connection_count++;
+        if (option_find && !console_learned) {
+            // which console this is (so the search later takes this 3DS again, also at another
+            // address - and never a stranger's): asked once per run, after the first connection
+            console_learned = true;
+            const auto me = Find3DS(600, host);
+            if (!me.empty() && !me[0].console.empty()) {
+                bool known_console = false;
+                {
+                    std::scoped_lock lock{host_mutex};
+                    known_console = std::find(known_consoles.begin(), known_consoles.end(),
+                                              me[0].console) != known_consoles.end();
+                }
+                if (!known_console && on_host_found) {
+                    Log(fmt::format("find: the connected 3DS is {}", me[0].console));
+                    on_host_found(host, me[0].console);
+                }
+            }
+        }
         if (lost_at) {
             const int64_t now = NowMs();
             Log(fmt::format("connected again after {:.1f} s, {} tries (the 3DS first answered {:.1f} s "
