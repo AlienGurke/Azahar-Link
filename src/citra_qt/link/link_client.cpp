@@ -1521,8 +1521,9 @@ void Client::NoteArcResult(uint16_t status, const std::vector<uint8_t>& out) {
 int Client::TitleVersion(uint64_t title_id, uint16_t& version) {
     uint16_t status = 0;
     std::vector<uint8_t> out;
-    // (asked on the GUI thread before a game starts: a short wait)
-    if (!Request(LINK_CMD_TITLEVER, &title_id, sizeof(title_id), status, &out, 1500)) {
+    // (asked on the GUI thread before a game starts; the 3DS answers in milliseconds - a timeout
+    // ends the connection, so not too short)
+    if (!Request(LINK_CMD_TITLEVER, &title_id, sizeof(title_id), status, &out, 6000)) {
         return -1;
     }
     if (status == LINK_ERR_NOTFOUND) {
@@ -1592,6 +1593,10 @@ bool Client::ArcList(const LinkArchiveReq& archive, const std::string& dir,
             pos += 8;
         }
         entries.push_back(std::move(e));
+    }
+    if (status == LINK_OK && pos != out.size()) {
+        // a cut-off answer: a partial list would make an import miss files
+        status = LINK_ERR_IO;
     }
     return true;
 }

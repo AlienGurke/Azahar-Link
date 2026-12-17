@@ -669,7 +669,22 @@ bool LinkUi::write_ask = true;
 u64 LinkUi::loaded_program_id = 0;
 u64 LinkUi::loaded_extdata_id = 0;
 
+// a game starts or ends (both can wait in their own event loop and show questions): requests
+// from the 3DS wait meanwhile - a second start or a restore must not run inside it
+static int g_boot_or_end_active = 0;
+namespace {
+struct BootOrEndGuard {
+    BootOrEndGuard() {
+        ++g_boot_or_end_active;
+    }
+    ~BootOrEndGuard() {
+        --g_boot_or_end_active;
+    }
+};
+} // namespace
+
 void LinkUi::AfterShutdown(QWidget* parent) {
+    BootOrEndGuard guard;
     // the 3DS hears at once that this game ended, and its last picture is not sent again.
     // (Poll only compared "running" now and then: a game started from the 3DS while another
     // ran - the same one again too - was never reported, and the 3DS kept waiting for it)
@@ -804,6 +819,7 @@ static int PcUpdateVersion(u64 update_tid, const std::string& game_path, bool& e
 }
 
 bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
+    BootOrEndGuard guard;
     if (instance && instance->restoring) {
         // a backup is being put back (asked for on the 3DS): the game would take its save in
         // the middle of it
@@ -1562,8 +1578,8 @@ void LinkUi::FinishLiveWrite() {
 // wishes from the 3DS: start a game from the list, end the game, send the list again
 void LinkUi::HandleRemote() {
     static bool busy = false; // starting a game can show dialogs (and run this timer again)
-    if (busy) {
-        return;
+    if (busy || g_boot_or_end_active > 0) {
+        return; // (the requests stay queued)
     }
     Client& client = Get();
     Core::System& system = Core::System::GetInstance();

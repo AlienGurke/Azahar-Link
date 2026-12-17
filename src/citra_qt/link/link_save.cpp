@@ -668,6 +668,10 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         result.message = Text("write_conflict");
         return result;
     }
+    // everything below belongs to this connection: after a reconnect the 3DS may have dropped
+    // what was written so far (or it is another 3DS) - then nothing more is written or committed
+    const uint32_t connection = client.ConnectionCount();
+    const auto same_connection = [&] { return client.ConnectionCount() == connection; };
 
     // --- 2. backup of the 3DS state (= the cache) and of what is written ---
     const fs::path title_backups = U8(BackupRoot() + tid);
@@ -699,7 +703,11 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         }
         progress(Text("write_verifying"));
         Listing check;
-        if (!List3DS(client, save_ar, check, error) || !SameListing(check, ListingOf(pc_save))) {
+        if (!same_connection()) {
+            error = Text("save_conn_lost");
+        }
+        if (!error.empty() || !List3DS(client, save_ar, check, error) ||
+            !SameListing(check, ListingOf(pc_save))) {
             client.ArcSimple(LINK_CMD_ARCCOMMIT, LinkArchiveReq{save_ar.archive, save_ar.mediaType,
                                                                 save_ar.lowId, save_ar.highId, 1, 0},
                              "", status);
@@ -734,6 +742,10 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
     }
 
     // --- 4. extdata (no commit there: written, then checked) ---
+    if (ext_changed && !same_connection()) {
+        result.message = Text("save_conn_lost");
+        return result;
+    }
     if (ext_changed) {
         Listing check;
         const bool written = WriteDifferences(client, ext_ar, pc_ext, now_ext, error, progress,
