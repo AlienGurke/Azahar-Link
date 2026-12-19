@@ -217,6 +217,8 @@ enum LinkCommand
    It decides the picture size and which menus the 3DS app offers. */
 #define LINK_CLIENT_MELONDS 0u
 #define LINK_CLIENT_AZAHAR  1u
+#define LINK_CLIENT_MGBA    2u   /* GBA games (mGBA-Link); older 3DS apps take it for melonDS:
+                                    the PC checks LINK_HELLO_MGBA in the answer */
 
 #define LINK_OPT_KEEP_AWAKE 1u     /* closing the 3DS does not put it to sleep (game keeps running) */
 
@@ -234,6 +236,7 @@ typedef struct LinkOptionsExt
 
 /* LinkHelloResp.flags */
 #define LINK_HELLO_VIDEO_OFF 1u       /* the user turned the bottom screen picture off */
+#define LINK_HELLO_MGBA      2u       /* this 3DS app knows LINK_CLIENT_MGBA (GBA games) */
 
 /* send settings of the 3DS (0 = keep the current value) */
 typedef struct LinkTuning
