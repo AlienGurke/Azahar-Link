@@ -61,7 +61,8 @@ bool Skipped(const std::string& name) {
 /// files that only grow: their sizes together say how far a folder is
 bool Grows(const std::string& name) {
     return name == "playhistory.bin" || name == "steps.bin" || name == "clock.txt" ||
-           name == "azahar.bin" || name == "melonds.bin" || name == "titles.txt";
+           name == "azahar.bin" || name == "melonds.bin" || name == "mgba.bin" ||
+           name == "titles.txt";
 }
 
 uint64_t Progress(const Files& f) {
