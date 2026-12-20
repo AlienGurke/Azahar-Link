@@ -237,6 +237,9 @@ typedef struct LinkOptionsExt
 /* LinkHelloResp.flags */
 #define LINK_HELLO_VIDEO_OFF 1u       /* the user turned the bottom screen picture off */
 #define LINK_HELLO_MGBA      2u       /* this 3DS app knows LINK_CLIENT_MGBA (GBA games) */
+#define LINK_HELLO_GBATIME   4u       /* GBA title IDs (Advance Menu's) never go into its Activity
+                                         Log: LINK_CMD_PLAYING answers 0 for them (older apps
+                                         would note them - the PC sends them only with this) */
 
 /* send settings of the 3DS (0 = keep the current value) */
 typedef struct LinkTuning
