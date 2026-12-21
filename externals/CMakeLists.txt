@@ -298,6 +298,19 @@ if (ENABLE_DISCORD_RPC)
     # Apply a dummy CLANG_FORMAT_SUFFIX to disable discord-rpc's unnecessary automatic clang-format.
     set(CLANG_FORMAT_SUFFIX "dummy")
 
+    # Azahar Link: discord-rpc with Discord's newer "name" and "status_display_type" (only the
+    # game in the Discord status) - patched here, the submodule itself stays as it is
+    execute_process(COMMAND git apply --reverse --check ${CMAKE_CURRENT_SOURCE_DIR}/patches/discord-rpc-name.patch
+                    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/discord-rpc
+                    RESULT_VARIABLE DISCORD_PATCHED OUTPUT_QUIET ERROR_QUIET)
+    if (NOT DISCORD_PATCHED EQUAL 0)
+        execute_process(COMMAND git apply ${CMAKE_CURRENT_SOURCE_DIR}/patches/discord-rpc-name.patch
+                        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/discord-rpc
+                        RESULT_VARIABLE DISCORD_PATCH_RESULT)
+        if (NOT DISCORD_PATCH_RESULT EQUAL 0)
+            message(FATAL_ERROR "Could not apply patches/discord-rpc-name.patch to discord-rpc")
+        endif()
+    endif()
     add_subdirectory(discord-rpc EXCLUDE_FROM_ALL)
     target_include_directories(discord-rpc INTERFACE ./discord-rpc/include)
 endif()

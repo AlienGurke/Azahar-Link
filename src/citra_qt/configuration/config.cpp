@@ -862,6 +862,7 @@ void QtConfig::ReadUIValues() {
         ReadBasicSetting(UISettings::values.enable_discord_presence);
         ReadBasicSetting(UISettings::values.discord_show_game);
         ReadBasicSetting(UISettings::values.discord_show_cover);
+        ReadBasicSetting(UISettings::values.discord_only_game);
 #endif
         ReadBasicSetting(UISettings::values.screenshot_resolution_factor);
 
@@ -1407,6 +1408,7 @@ void QtConfig::SaveUIValues() {
         WriteBasicSetting(UISettings::values.enable_discord_presence);
         WriteBasicSetting(UISettings::values.discord_show_game);
         WriteBasicSetting(UISettings::values.discord_show_cover);
+        WriteBasicSetting(UISettings::values.discord_only_game);
 #endif
         WriteBasicSetting(UISettings::values.screenshot_resolution_factor);
 

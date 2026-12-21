@@ -42,10 +42,13 @@ void DiscordImpl::Update(bool is_powered_on) {
     };
 
     std::string title;
+    std::string name;
     std::string cover;
     const bool show_game = UISettings::values.discord_show_game.GetValue();
+    const bool only_game = show_game && UISettings::values.discord_only_game.GetValue();
     if (is_powered_on && show_game) {
         system.GetAppLoader().ReadTitle(title, true);
+        name = truncate(title);
         title = truncate("Playing: " + title);
         // Azahar Link: the cover from GameTDB by the product code (CTR-P-AXCE -> AXCE), in the
         // language of its region (E: US, J: JA, K: KO, P/D/F/...: EN); Discord loads the URL
@@ -71,12 +74,19 @@ void DiscordImpl::Update(bool is_powered_on) {
     DiscordRichPresence presence{};
     presence.largeImageKey = cover.empty() ? "logo" : cover.c_str();
     presence.largeImageText = cover.empty() ? "An open source emulator for the Nintendo 3DS" : title.c_str();
-    if (!cover.empty()) {
-        presence.smallImageKey = "logo";
-        presence.smallImageText = "Azahar";
-    }
-    if (is_powered_on && show_game) {
-        presence.state = title.c_str();
+    if (is_powered_on && only_game && !name.empty()) {
+        // only the game: Discord shows its name in place of the application's ("Playing
+        // Pokémon X"), without the Azahar logo and without a second line
+        presence.name = name.c_str();
+        presence.largeImageText = name.c_str();
+    } else {
+        if (!cover.empty()) {
+            presence.smallImageKey = "logo";
+            presence.smallImageText = "Azahar";
+        }
+        if (is_powered_on && show_game) {
+            presence.state = title.c_str();
+        }
     }
     presence.startTimestamp = start_time;
     Discord_UpdatePresence(&presence);

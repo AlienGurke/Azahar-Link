@@ -109,6 +109,8 @@ struct Values {
     // Azahar Link: what the Discord status shows - the game's name, its cover (from GameTDB)
     Settings::Setting<bool> discord_show_game{true, Settings::Keys::discord_show_game};
     Settings::Setting<bool> discord_show_cover{true, Settings::Keys::discord_show_cover};
+    // only the game: its name in place of "Azahar Emulator", no Azahar logo
+    Settings::Setting<bool> discord_only_game{true, Settings::Keys::discord_only_game};
 #endif
 
     // Game List

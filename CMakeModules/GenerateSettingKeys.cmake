@@ -247,6 +247,7 @@ if (ENABLE_QT)
         "enable_discord_presence"
         "discord_show_game"
         "discord_show_cover"
+        "discord_only_game"
         "iconSize"
         "row1" # The keys for this and...
         "row2" # this suck ass.

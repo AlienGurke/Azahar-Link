@@ -1,0 +1,33 @@
+diff --git a/include/discord_rpc.h b/include/discord_rpc.h
+index 9470434..8a06e57 100644
+--- a/include/discord_rpc.h
++++ b/include/discord_rpc.h
+@@ -40,6 +40,10 @@ typedef struct DiscordRichPresence {
+     const char* joinSecret;     /* max 128 bytes */
+     const char* spectateSecret; /* max 128 bytes */
+     int8_t instance;
++    /* Azahar Link: shown in place of the application's name (Discord's "name"), or NULL */
++    const char* name;
++    /* Azahar Link: what the short status shows - 0 not sent (the name), 1 state, 2 details */
++    int8_t statusDisplayType;
+ } DiscordRichPresence;
+ 
+ typedef struct DiscordUser {
+diff --git a/src/serialization.cpp b/src/serialization.cpp
+index 70efa63..f8be54e 100644
+--- a/src/serialization.cpp
++++ b/src/serialization.cpp
+@@ -105,8 +105,13 @@ size_t JsonWriteRichPresenceObj(char* dest,
+             if (presence != nullptr) {
+                 WriteObject activity(writer, "activity");
+ 
++                WriteOptionalString(writer, "name", presence->name);
+                 WriteOptionalString(writer, "state", presence->state);
+                 WriteOptionalString(writer, "details", presence->details);
++                if (presence->statusDisplayType > 0) {
++                    WriteKey(writer, "status_display_type");
++                    writer.Int(presence->statusDisplayType);
++                }
+ 
+                 if (presence->startTimestamp || presence->endTimestamp) {
+                     WriteObject timestamps(writer, "timestamps");
