@@ -419,7 +419,9 @@ if (ENABLE_DISCORD_RPC)
         discord_impl.h
     )
     target_link_libraries(citra_qt PRIVATE discord-rpc)
-    target_compile_definitions(citra_qt PRIVATE -DENABLE_DISCORD_RPC)
+    # (PUBLIC: discord_impl.cpp is also built in citra_meta, and UISettings::Values must look
+    # the same in both - Azahar Link uses its Discord settings there)
+    target_compile_definitions(citra_qt PUBLIC -DENABLE_DISCORD_RPC)
 endif()
 
 if (ENABLE_WEB_SERVICE)
