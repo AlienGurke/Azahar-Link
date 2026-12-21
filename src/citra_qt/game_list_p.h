@@ -68,14 +68,15 @@ static QPixmap GetDefaultIcon(bool large) {
 }
 
 /**
- * Gets the short game title from SMDH data.
+ * Gets the title to show from SMDH data (Azahar Link: the full name where the short title is cut
+ * down, "Pokémon Blaue Edition").
  * @param smdh SMDH data
  * @param language title language
- * @return QString short title
+ * @return QString title
  */
-static QString GetQStringShortTitleFromSMDH(const Loader::SMDH& smdh,
-                                            Loader::SMDH::TitleLanguage language) {
-    return QString::fromUtf16(smdh.GetShortTitle(language).data());
+static QString GetQStringDisplayTitleFromSMDH(const Loader::SMDH& smdh,
+                                              Loader::SMDH::TitleLanguage language) {
+    return QString::fromStdU16String(smdh.GetDisplayTitle(language));
 }
 
 /**
@@ -203,9 +204,7 @@ public:
         }
 
         // Get title from SMDH
-        // Azahar Link: the full name where the short one is cut down ("Pokémon Blaue Edition")
-        setData(QString::fromStdU16String(
-                    smdh.GetDisplayTitle(Loader::SMDH::TitleLanguage::English)),
+        setData(GetQStringDisplayTitleFromSMDH(smdh, Loader::SMDH::TitleLanguage::English),
                 TitleRole);
 
         // Get long title from SMDH
