@@ -42,15 +42,40 @@ void DiscordImpl::Update(bool is_powered_on) {
     };
 
     std::string title;
-    if (is_powered_on) {
+    std::string cover;
+    const bool show_game = UISettings::values.discord_show_game.GetValue();
+    if (is_powered_on && show_game) {
         system.GetAppLoader().ReadTitle(title, true);
         title = truncate("Playing: " + title);
+        // Azahar Link: the cover from GameTDB by the product code (CTR-P-AXCE -> AXCE), in the
+        // language of its region (E: US, J: JA, K: KO, P/D/F/...: EN); Discord loads the URL
+        if (UISettings::values.discord_show_cover.GetValue()) {
+            std::string code;
+            if (system.GetAppLoader().ReadProductCode(code) == Loader::ResultStatus::Success &&
+                code.size() == 10 && code.compare(0, 4, "CTR-") == 0 &&
+                (code[4] == 'P' || code[4] == 'N') && code.compare(6, 4, "CTAP") != 0) {
+                const std::string id4 = code.substr(6, 4);
+                bool ok = true;
+                for (const char c : id4) {
+                    ok = ok && ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'));
+                }
+                const char region = id4[3];
+                const char* lang = region == 'E' ? "US" : region == 'J' ? "JA" : region == 'K' ? "KO" : "EN";
+                if (ok) {
+                    cover = std::string("https://art.gametdb.com/3ds/box/") + lang + "/" + id4 + ".png";
+                }
+            }
+        }
     }
 
     DiscordRichPresence presence{};
-    presence.largeImageKey = "logo";
-    presence.largeImageText = "An open source emulator for the Nintendo 3DS";
-    if (is_powered_on) {
+    presence.largeImageKey = cover.empty() ? "logo" : cover.c_str();
+    presence.largeImageText = cover.empty() ? "An open source emulator for the Nintendo 3DS" : title.c_str();
+    if (!cover.empty()) {
+        presence.smallImageKey = "logo";
+        presence.smallImageText = "Azahar";
+    }
+    if (is_powered_on && show_game) {
         presence.state = title.c_str();
     }
     presence.startTimestamp = start_time;

@@ -316,6 +316,8 @@ public:
      * @return ResultStatus result of function
      */
     Loader::ResultStatus ReadProgramId(u64_le& program_id);
+    /// Azahar Link: the product code ("CTR-P-AXCE"), e.g. for the Discord cover
+    Loader::ResultStatus ReadProductCode(std::string& product_code);
 
     /**
      * Get the Extdata ID of the NCCH container

@@ -106,6 +106,9 @@ struct Values {
 #ifdef ENABLE_DISCORD_RPC
     // Discord RPC
     Settings::Setting<bool> enable_discord_presence{true, Settings::Keys::enable_discord_presence};
+    // Azahar Link: what the Discord status shows - the game's name, its cover (from GameTDB)
+    Settings::Setting<bool> discord_show_game{true, Settings::Keys::discord_show_game};
+    Settings::Setting<bool> discord_show_cover{true, Settings::Keys::discord_show_cover};
 #endif
 
     // Game List

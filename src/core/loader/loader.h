@@ -233,6 +233,13 @@ public:
      * @param out_extdata_id Reference to store extdata id into
      * @return ResultStatus result of function
      */
+    /**
+     * Azahar Link: the product code ("CTR-P-AXCE") of the game
+     */
+    virtual ResultStatus ReadProductCode([[maybe_unused]] std::string& product_code) {
+        return ResultStatus::ErrorNotImplemented;
+    }
+
     virtual ResultStatus ReadExtdataId([[maybe_unused]] u64& out_extdata_id) {
         return ResultStatus::ErrorNotImplemented;
     }

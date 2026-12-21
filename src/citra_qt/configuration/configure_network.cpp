@@ -33,12 +33,24 @@ void ConfigureWeb::SetConfiguration() {
 
 #ifdef ENABLE_DISCORD_RPC
     ui->toggle_discordrpc->setChecked(UISettings::values.enable_discord_presence.GetValue());
+    ui->toggle_discord_game->setChecked(UISettings::values.discord_show_game.GetValue());
+    ui->toggle_discord_cover->setChecked(UISettings::values.discord_show_cover.GetValue());
+    const auto sync = [this] {
+        const bool on = ui->toggle_discordrpc->isChecked();
+        ui->toggle_discord_game->setEnabled(on);
+        ui->toggle_discord_cover->setEnabled(on && ui->toggle_discord_game->isChecked());
+    };
+    connect(ui->toggle_discordrpc, &QCheckBox::toggled, this, sync);
+    connect(ui->toggle_discord_game, &QCheckBox::toggled, this, sync);
+    sync();
 #endif
 }
 
 void ConfigureWeb::ApplyConfiguration() {
 #ifdef ENABLE_DISCORD_RPC
     UISettings::values.enable_discord_presence = ui->toggle_discordrpc->isChecked();
+    UISettings::values.discord_show_game = ui->toggle_discord_game->isChecked();
+    UISettings::values.discord_show_cover = ui->toggle_discord_cover->isChecked();
 #endif
 
     Settings::values.web_api_url = ui->web_api_url_lineedit->text().toStdString();

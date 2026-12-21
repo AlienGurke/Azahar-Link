@@ -59,6 +59,7 @@ jobs:
             -DENABLE_TESTS=OFF \
             -DENABLE_ROOM_STANDALONE=OFF \
             -DENABLE_LTO=OFF \
+            -DENABLE_DISCORD_RPC=ON \
             -DCITRA_WARNINGS_AS_ERRORS=OFF \
             -DCMAKE_PREFIX_PATH="$OPENH264_PREFIX"
           ninja

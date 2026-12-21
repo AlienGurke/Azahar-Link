@@ -24,6 +24,20 @@
         </property>
        </widget>
       </item>
+      <item>
+       <widget class="QCheckBox" name="toggle_discord_game">
+        <property name="text">
+         <string>Show the game's name</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="toggle_discord_cover">
+        <property name="text">
+         <string>Show the game's cover (from GameTDB)</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>

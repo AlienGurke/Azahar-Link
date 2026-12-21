@@ -860,6 +860,8 @@ void QtConfig::ReadUIValues() {
                 .toString();
 #ifdef ENABLE_DISCORD_RPC
         ReadBasicSetting(UISettings::values.enable_discord_presence);
+        ReadBasicSetting(UISettings::values.discord_show_game);
+        ReadBasicSetting(UISettings::values.discord_show_cover);
 #endif
         ReadBasicSetting(UISettings::values.screenshot_resolution_factor);
 
@@ -1403,6 +1405,8 @@ void QtConfig::SaveUIValues() {
                      QString::fromUtf8(UISettings::themes[0].second));
 #ifdef ENABLE_DISCORD_RPC
         WriteBasicSetting(UISettings::values.enable_discord_presence);
+        WriteBasicSetting(UISettings::values.discord_show_game);
+        WriteBasicSetting(UISettings::values.discord_show_cover);
 #endif
         WriteBasicSetting(UISettings::values.screenshot_resolution_factor);
 

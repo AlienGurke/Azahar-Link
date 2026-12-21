@@ -712,6 +712,17 @@ Loader::ResultStatus NCCHContainer::ReadOverrideRomFS(std::shared_ptr<RomFSReade
     return Loader::ResultStatus::ErrorNotUsed;
 }
 
+Loader::ResultStatus NCCHContainer::ReadProductCode(std::string& product_code) {
+    Loader::ResultStatus result = LoadHeader();
+    if (result != Loader::ResultStatus::Success && result != Loader::ResultStatus::ErrorEncrypted)
+        return result;
+    if (!has_header)
+        return Loader::ResultStatus::ErrorNotUsed;
+    const char* code = reinterpret_cast<const char*>(ncch_header.product_code);
+    product_code.assign(code, strnlen(code, sizeof(ncch_header.product_code)));
+    return Loader::ResultStatus::Success;
+}
+
 Loader::ResultStatus NCCHContainer::ReadProgramId(u64_le& program_id) {
     Loader::ResultStatus result = LoadHeader();
     if (result == Loader::ResultStatus::ErrorEncrypted) {

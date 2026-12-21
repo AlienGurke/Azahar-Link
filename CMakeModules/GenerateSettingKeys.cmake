@@ -245,6 +245,8 @@ if (ENABLE_QT)
         "useOnScreenSoftwareKeyboard"
         "inserted_cartridge"
         "enable_discord_presence"
+        "discord_show_game"
+        "discord_show_cover"
         "iconSize"
         "row1" # The keys for this and...
         "row2" # this suck ass.
