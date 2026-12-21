@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 #include "common/common_types.h"
@@ -55,6 +56,53 @@ std::array<char16_t, 0x40> SMDH::GetShortTitle(Loader::SMDH::TitleLanguage langu
 
 std::array<char16_t, 0x80> SMDH::GetLongTitle(Loader::SMDH::TitleLanguage language) const {
     return titles[static_cast<int>(language)].long_title;
+}
+
+std::u16string SMDH::GetDisplayTitle(Loader::SMDH::TitleLanguage language) const {
+    constexpr std::size_t MaxLength = 60;
+    const auto text = [](const auto& title) {
+        return std::u16string{title.begin(), std::find(title.begin(), title.end(), u'\0')};
+    };
+    const auto words = [](const std::u16string& s) {
+        std::vector<std::u16string> out;
+        bool in_word = false;
+        for (const char16_t c : s) {
+            if (c == u' ' || c == u'\n' || c == u'\r' || c == u'\t') {
+                in_word = false;
+                continue;
+            }
+            if (!in_word) {
+                out.emplace_back();
+                in_word = true;
+            }
+            out.back() += c;
+        }
+        return out;
+    };
+    const std::u16string short_text = text(GetShortTitle(language));
+    const auto short_words = words(short_text);
+    const auto long_words = words(text(GetLongTitle(language)));
+    if (short_words.empty() || long_words.size() <= short_words.size()) {
+        return short_text;
+    }
+    // ("FBI - Open source title manager": homebrew, a description and not the name)
+    const std::u16string dash = u"-";
+    if (std::count(long_words.begin(), long_words.end(), dash) >
+        std::count(short_words.begin(), short_words.end(), dash)) {
+        return short_text;
+    }
+    std::size_t found = 0;
+    std::u16string joined;
+    for (const auto& word : long_words) {
+        if (found < short_words.size() && word == short_words[found]) {
+            ++found;
+        }
+        if (!joined.empty()) {
+            joined += u' ';
+        }
+        joined += word;
+    }
+    return found == short_words.size() && joined.size() <= MaxLength ? joined : short_text;
 }
 
 std::vector<SMDH::GameRegion> SMDH::GetRegions() const {

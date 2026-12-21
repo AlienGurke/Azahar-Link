@@ -203,7 +203,9 @@ public:
         }
 
         // Get title from SMDH
-        setData(GetQStringShortTitleFromSMDH(smdh, Loader::SMDH::TitleLanguage::English),
+        // Azahar Link: the full name where the short one is cut down ("Pokémon Blaue Edition")
+        setData(QString::fromStdU16String(
+                    smdh.GetDisplayTitle(Loader::SMDH::TitleLanguage::English)),
                 TitleRole);
 
         // Get long title from SMDH
