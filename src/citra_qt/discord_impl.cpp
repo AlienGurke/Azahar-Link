@@ -121,8 +121,12 @@ void DiscordImpl::Update(bool is_powered_on) {
     // Discord takes 128 characters. Counted in characters, not bytes: cut in the middle of one
     // (Japanese titles have 3 bytes per character), Discord would not take the text at all.
     auto truncate = [](const std::string& str) {
-        const QString text = QString::fromStdString(str);
-        return text.size() <= 128 ? str : (text.left(125) + QStringLiteral("...")).toStdString();
+        QString text = QString::fromStdString(str);
+        if (text.size() > 128) {
+            text.truncate(125);
+            text.append(QStringLiteral("..."));
+        }
+        return text.toStdString();
     };
 
     std::string title;
