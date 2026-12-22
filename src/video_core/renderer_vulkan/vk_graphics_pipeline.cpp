@@ -4,7 +4,9 @@
 
 #include <boost/container/static_vector.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <thread>
 #include "common/alignment.h"
 #include "common/hash.h"
 #include "common/microprofile.h"
@@ -105,7 +107,31 @@ bool GraphicsPipeline::TryBuild(bool wait_built) {
     // Fallback to (a)synchronous compilation
     worker->QueueWork([this] { Build(); });
     is_pending = true;
-    return wait_built;
+    if (wait_built) {
+        return true;
+    }
+
+    // 3DS Link: most pipelines are there at once (the driver has them in its cache already:
+    // Rumble World 18 of them in 1 ms, and 18 drawings were missing from a picture). So a short
+    // look before the drawing is left out - at most 4 ms of a refresh for all of them together.
+    // (Not a sleep: Windows would sleep up to 15 ms.)
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point window_start{};
+    static Clock::duration used{};
+    const auto start = Clock::now();
+    if (start - window_start > std::chrono::milliseconds(16)) {
+        window_start = start;
+        used = {};
+    }
+    const auto limit = std::min<Clock::duration>(std::chrono::milliseconds(2),
+                                                 std::chrono::milliseconds(4) - used);
+    auto now = start;
+    while (!IsDone() && now - start < limit) {
+        std::this_thread::yield();
+        now = Clock::now();
+    }
+    used += now - start;
+    return IsDone();
 }
 
 bool GraphicsPipeline::Build(bool fail_on_compile_required) {

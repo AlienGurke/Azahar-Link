@@ -80,11 +80,12 @@ private:
     QWidget* RenderWidget();
     // the clock (3DS Link > Clock)
     void BuildClockMenu(QMenu* m);
-    void SetJump(int days);
+    void SetJump(int hours);
     bool JumpNeutralForConnect();
     void ApplyClockOption(bool on);
-    static QString JumpText(int days);
-    int jump_days = 0;        // time jump of the game clock, days (0 = real time)
+    static QString JumpText(int hours);
+    int jump_hours = 0;       // time jump of the game clock, hours (0 = real time)
+    QString shown_display;    // (in the log)
     int penalty_step = 0;     // "remove the lock": 1 = step 1 done (clock behind)
     int penalty_days = 3;
     bool WindowBig();    // fullscreen or a big window: the status may show

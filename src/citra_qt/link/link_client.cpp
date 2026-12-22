@@ -433,7 +433,7 @@ std::string Language() {
     "- Open folder: Backups, Screenshots, Debug (in Azahar's user folder, Azahar-Link); Play time (%APPDATA%\\3DS-Link, shared with melonDS)\n" \
     "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is closed; screen black while it is closed; keyboard and controllers of the PC\n" \
     "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts); \"System data now...\": the console data and settings (user name, birthday, language, country), as Azahar's own \"Set Up System Files\"\n" \
-    "- Clock: time jump by days (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
+    "- Clock: time jump by days or hours (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
     "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n" \
     "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window); full screen without G-Sync / FreeSync (OpenGL; with Vulkan always): full refresh rate, colors as on the desktop on an OLED\n" \
     "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept\n" \
@@ -473,7 +473,7 @@ std::string Language() {
     "- Ordner öffnen: Backups, Screenshots, Debug (in Azahars Benutzerordner, Azahar-Link); Spielzeit (%APPDATA%\\3DS-Link, gemeinsam mit melonDS)\n" \
     "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n" \
     "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften); „Systemdaten jetzt...“: Konsolendaten und Einstellungen (Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Set Up System Files“\n" \
-    "- Uhrzeit: Zeitsprung tageweise (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
+    "- Uhrzeit: Zeitsprung um Tage oder Stunden (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
     "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), WLAN-Priorität\n" \
     "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster); Vollbild ohne G-Sync / FreeSync (OpenGL; mit Vulkan immer): volle Bildrate, auf einem OLED Farben wie auf dem Desktop\n" \
     "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups bleiben\n" \
@@ -501,6 +501,10 @@ std::string Text(const char* key) {
         {"group_clock", {"Clock", "Uhrzeit"}},
         {"jump_day", {"%1 day", "%1 Tag"}},
         {"jump_days", {"%1 days", "%1 Tage"}},
+        {"jump_hour", {"%1 hour", "%1 Stunde"}},
+        {"jump_hours", {"%1 hours", "%1 Stunden"}},
+        {"jump_fwdh", {"1 hour forward", "1 Stunde vor"}},
+        {"jump_backh", {"1 hour back", "1 Stunde zurück"}},
         {"jump_none", {"Time jump: none (real time)", "Zeitsprung: keiner (echte Zeit)"}},
         {"jump_info", {"Time jump: %1", "Zeitsprung: %1"}},
         {"jump_fwd", {"1 day forward", "1 Tag vor"}},

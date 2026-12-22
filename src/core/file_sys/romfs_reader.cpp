@@ -3,11 +3,16 @@
 // Refer to the misc/licenses/gplv2.txt file included.
 
 #include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <new>
 #include <vector>
 #include <cryptopp/aes.h>
 #include <cryptopp/modes.h>
 #include "common/archives.h"
 #include "common/logging/log.h"
+#include "common/memory_detect.h"
+#include "common/thread.h"
 #include "core/file_sys/archive_artic.h"
 #include "core/file_sys/archive_backend.h"
 #include "core/file_sys/romfs_reader.h"
@@ -18,10 +23,80 @@ SERIALIZE_EXPORT_IMPL(FileSys::DirectRomFSReader)
 
 namespace FileSys {
 
+namespace {
+s64 NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+} // namespace
+
+DirectRomFSReader::~DirectRomFSReader() {
+    preload_stop = true;
+    if (preload_thread.joinable()) {
+        preload_thread.join();
+    }
+}
+
+void DirectRomFSReader::StartPreload() {
+    if (preload_started.exchange(true)) {
+        return;
+    }
+    const std::size_t total = GetSize();
+    const u64 memory = Common::GetMemInfo().total_physical_memory;
+    // (the system's small archives are opened and closed again and again: not those)
+    constexpr std::size_t min_size = 4 * 1024 * 1024;
+    if (total < min_size || total > memory / 4) {
+        return;
+    }
+    auto source = file->OpenCopy();
+    if (!source || !source->IsOpen()) {
+        return;
+    }
+    if (total <= std::min<u64>(memory / 16, 1024ULL * 1024 * 1024)) {
+        preload_data.reset(new (std::nothrow) u8[total]);
+    }
+    preload_thread = std::thread(
+        [this, total, source = std::move(source)]() mutable { Preload(std::move(source), total); });
+}
+
+void DirectRomFSReader::Preload(std::unique_ptr<FileUtil::IOFileBase> source, std::size_t total) {
+    Common::SetCurrentThreadName("RomFS preload");
+    constexpr std::size_t chunk_size = 256 * 1024;
+    std::vector<u8> scratch(preload_data ? 0 : chunk_size);
+    const s64 started = NowMs();
+    std::size_t done = 0;
+    while (done < total && !preload_stop) {
+        // The game reads: it goes first (but it may read all the time - music, films)
+        for (int i = 0; i < 6 && !preload_stop && NowMs() - last_read_ms < 20; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const std::size_t length = std::min(chunk_size, total - done);
+        u8* const target = preload_data ? preload_data.get() + done : scratch.data();
+        if (source->ReadAtBytes(target, length, done) != length) {
+            LOG_WARNING(Service_FS, "the game's files could not be read ahead from {} on", done);
+            break;
+        }
+        done += length;
+        if (preload_data) {
+            preload_ready.store(done, std::memory_order_release);
+        }
+    }
+    LOG_INFO(Service_FS, "{} of {} MB of the game's files read ahead in {} ms{}", done >> 20,
+             total >> 20, NowMs() - started, preload_data ? ", kept in memory" : "");
+}
+
 std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
     length = std::min(length, GetSize() - offset);
     if (length == 0)
         return 0; // Crypto++ does not like zero size buffer
+
+    StartPreload();
+    if (offset + length <= preload_ready.load(std::memory_order_acquire)) {
+        std::memcpy(buffer, preload_data.get() + offset, length);
+        return length;
+    }
+    last_read_ms.store(NowMs(), std::memory_order_relaxed);
 
     const auto segments = BreakupRead(offset, length);
     std::size_t read_progress = 0;

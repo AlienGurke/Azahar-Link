@@ -321,11 +321,12 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     add_check(conn_menu, "opt_pc_input", "pc_input",
               [](bool on) { Service::HID::LinkController::SetPcInputAllowed(on); });
     // the clock: time jump (like RTChanger on the 3DS), "remove the lock", 3DS clock
-    jump_days = settings->value(QStringLiteral("time_jump_days"), 0).toInt();
+    jump_hours = settings->value(QStringLiteral("time_jump_days"), 0).toInt() * 24 +
+                 settings->value(QStringLiteral("time_jump_hours"), 0).toInt();
     penalty_step = settings->value(QStringLiteral("penalty_step"), 0).toInt();
     penalty_days = std::max(1, settings->value(QStringLiteral("penalty_days"), 3).toInt());
-    SharedPage::SetLinkTimeJump(static_cast<s64>(jump_days) * 86400);
-    Get().SetTimeJump(static_cast<int64_t>(jump_days) * 86400);
+    SharedPage::SetLinkTimeJump(static_cast<s64>(jump_hours) * 3600);
+    Get().SetTimeJump(static_cast<int64_t>(jump_hours) * 3600);
     connect(clock_menu, &QMenu::aboutToShow, this, [this, clock_menu] { BuildClockMenu(clock_menu); });
     clock_menu->addAction(QString()); // (filled when it opens)
     // taken from the 3DS on every connect
@@ -722,10 +723,10 @@ void LinkUi::AfterShutdown(QWidget* parent) {
     if (instance) {
         instance->FinishLiveWrite(); // a write while playing must be done first
         // a time jump is still on: before playing on the 3DS, undo it / remove the lock
-        if (instance->jump_days != 0 && Get().GetState() == State::Connected) {
+        if (instance->jump_hours != 0 && Get().GetState() == State::Connected) {
             QMessageBox::information(parent, Q("group_clock"),
                                      Q("jump_reminder").replace(QStringLiteral("%1"),
-                                                                JumpText(instance->jump_days)));
+                                                                JumpText(instance->jump_hours)));
         }
     }
     const u64 program_id = loaded_program_id;
@@ -1173,32 +1174,45 @@ void LinkUi::ApplyClockOption(bool on) {
 }
 
 // "1 day", "+2 days", "-3 days"
-QString LinkUi::JumpText(int days) {
-    const QString n = (days > 0 ? QStringLiteral("+") : QString()) + QString::number(days);
-    return Q(std::abs(days) == 1 ? "jump_day" : "jump_days").replace(QStringLiteral("%1"), n);
+QString LinkUi::JumpText(int hours) {
+    const int days = std::abs(hours) / 24;
+    const int rest = std::abs(hours) % 24;
+    QStringList parts;
+    if (days != 0) {
+        parts << Q(days == 1 ? "jump_day" : "jump_days")
+                     .replace(QStringLiteral("%1"), QString::number(days));
+    }
+    if (rest != 0) {
+        parts << Q(rest == 1 ? "jump_hour" : "jump_hours")
+                     .replace(QStringLiteral("%1"), QString::number(rest));
+    }
+    return (hours > 0 ? QStringLiteral("+") : QStringLiteral("-")) + parts.join(QLatin1Char(' '));
 }
 
 // the game clock jumps: at once, also in the game that runs; noted for the next start and
 // shown on the 3DS
-void LinkUi::SetJump(int days) {
-    if (days == jump_days) {
+void LinkUi::SetJump(int hours) {
+    hours = std::clamp(hours, -3650 * 24, 3650 * 24);
+    if (hours == jump_hours) {
         return;
     }
-    jump_days = days;
-    settings->setValue(QStringLiteral("time_jump_days"), days);
-    SharedPage::SetLinkTimeJump(static_cast<s64>(days) * 86400);
-    Get().SetTimeJump(static_cast<int64_t>(days) * 86400);
-    Log("clock: time jump " + std::to_string(days) + " days");
-    ShowNote(days == 0 ? Q("jump_real") : Q("jump_now").replace(QStringLiteral("%1"), JumpText(days)));
+    jump_hours = hours;
+    settings->setValue(QStringLiteral("time_jump_days"), hours / 24);
+    settings->setValue(QStringLiteral("time_jump_hours"), hours % 24);
+    SharedPage::SetLinkTimeJump(static_cast<s64>(hours) * 3600);
+    Get().SetTimeJump(static_cast<int64_t>(hours) * 3600);
+    Log("clock: time jump " + std::to_string(hours) + " hours");
+    ShowNote(hours == 0 ? Q("jump_real")
+                        : Q("jump_now").replace(QStringLiteral("%1"), JumpText(hours)));
 }
 
 // connecting with a time jump: undo it first (the 3DS would get saves of another day)
 bool LinkUi::JumpNeutralForConnect() {
-    if (jump_days == 0) {
+    if (jump_hours == 0) {
         return true;
     }
     if (QMessageBox::question(window, Q("group_clock"),
-                              Q("jump_connect").replace(QStringLiteral("%1"), JumpText(jump_days))) !=
+                              Q("jump_connect").replace(QStringLiteral("%1"), JumpText(jump_hours))) !=
         QMessageBox::Yes) {
         return false;
     }
@@ -1210,23 +1224,25 @@ bool LinkUi::JumpNeutralForConnect() {
 
 void LinkUi::BuildClockMenu(QMenu* m) {
     m->clear();
-    QAction* info = m->addAction(jump_days == 0 ? Q("jump_none")
+    QAction* info = m->addAction(jump_hours == 0 ? Q("jump_none")
                                                 : Q("jump_info").replace(QStringLiteral("%1"),
-                                                                         JumpText(jump_days)));
+                                                                         JumpText(jump_hours)));
     info->setEnabled(false);
     m->addSeparator();
-    connect(m->addAction(Q("jump_fwd")), &QAction::triggered, this, [this] { SetJump(jump_days + 1); });
-    connect(m->addAction(Q("jump_back")), &QAction::triggered, this, [this] { SetJump(jump_days - 1); });
+    connect(m->addAction(Q("jump_fwd")), &QAction::triggered, this, [this] { SetJump(jump_hours + 24); });
+    connect(m->addAction(Q("jump_back")), &QAction::triggered, this, [this] { SetJump(jump_hours - 24); });
+    connect(m->addAction(Q("jump_fwdh")), &QAction::triggered, this, [this] { SetJump(jump_hours + 1); });
+    connect(m->addAction(Q("jump_backh")), &QAction::triggered, this, [this] { SetJump(jump_hours - 1); });
     connect(m->addAction(Q("jump_set")), &QAction::triggered, this, [this] {
         bool ok = false;
-        const int d = QInputDialog::getInt(window, Q("group_clock"), Q("jump_set_ask"), jump_days,
+        const int d = QInputDialog::getInt(window, Q("group_clock"), Q("jump_set_ask"), jump_hours / 24,
                                            -3650, 3650, 1, &ok);
         if (ok) {
-            SetJump(d);
+            SetJump(d * 24 + jump_hours % 24);
         }
     });
     QAction* real = m->addAction(Q("jump_reset"));
-    real->setEnabled(jump_days != 0);
+    real->setEnabled(jump_hours != 0);
     connect(real, &QAction::triggered, this, [this] {
         penalty_step = 0;
         settings->setValue(QStringLiteral("penalty_step"), 0);
@@ -1246,7 +1262,7 @@ void LinkUi::BuildClockMenu(QMenu* m) {
             }
             penalty_step = 1;
             settings->setValue(QStringLiteral("penalty_step"), 1);
-            SetJump(-penalty_days);
+            SetJump(-penalty_days * 24);
         });
     } else {
         QAction* a = m->addAction(Q("penalty_2"));
@@ -1488,9 +1504,9 @@ void LinkUi::Console() {
     }
     QStringList lines;
     const bool status_shown = shown != 0;
-    if (jump_days != 0 && running && (!status_big_only || WindowBig())) {
+    if (jump_hours != 0 && running && (!status_big_only || WindowBig())) {
         // a time jump is on: always a line (fixed), so it is not forgotten
-        lines.append(Q("jump_info").replace(QStringLiteral("%1"), JumpText(jump_days)));
+        lines.append(Q("jump_info").replace(QStringLiteral("%1"), JumpText(jump_hours)));
         if (!shown) {
             shown = 1;
         }
@@ -1808,6 +1824,24 @@ void LinkUi::Poll() {
         }
         client.SetGameName(title);
         game_title = title;
+        shown_display.clear();
+    }
+    // the screen the game is on, for the log: at 30 pictures a second, 60 Hz without G-Sync /
+    // FreeSync shows one picture longer about every 6 s (a 3DS makes 59.83 a second)
+    if (running) {
+        const QWidget* const top = QApplication::activeWindow();
+        const QScreen* const scr = top ? top->screen() : nullptr;
+        if (scr) {
+            const QString now = QStringLiteral("%1, %2 x %3, %4 Hz")
+                                    .arg(scr->name())
+                                    .arg(scr->size().width())
+                                    .arg(scr->size().height())
+                                    .arg(scr->refreshRate(), 0, 'f', 2);
+            if (now != shown_display) {
+                shown_display = now;
+                Log("display: " + now.toStdString());
+            }
+        }
     }
 
     // a screenshot asked for on the 3DS (as in melonDS-Link): Azahar's own screenshot at its
@@ -1867,8 +1901,8 @@ void LinkUi::Poll() {
 
     const State state = client.GetState();
     disconnect_action->setEnabled(state != State::Disconnected);
-    const QString jump = jump_days == 0 ? QString()
-                                        : Q("jump_info").replace(QStringLiteral("%1"), JumpText(jump_days));
+    const QString jump = jump_hours == 0 ? QString()
+                                        : Q("jump_info").replace(QStringLiteral("%1"), JumpText(jump_hours));
     if (state == State::Disconnected) {
         status_label->setText(jump);
         status_label->setVisible(!jump.isEmpty());
