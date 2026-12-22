@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <exception>
 #include <new>
+#include <string>
 #include <vector>
 #include <cryptopp/aes.h>
 #include <cryptopp/modes.h>
@@ -24,6 +26,10 @@ SERIALIZE_EXPORT_IMPL(FileSys::DirectRomFSReader)
 namespace FileSys {
 
 namespace {
+std::atomic<std::size_t> preload_memory{0}; // kept by all readers together
+std::mutex warmed_mutex;
+std::string warmed; // the last file only read once (too big to keep): not again with every state
+
 s64 NowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
@@ -36,10 +42,11 @@ DirectRomFSReader::~DirectRomFSReader() {
     if (preload_thread.joinable()) {
         preload_thread.join();
     }
+    preload_memory -= preload_reserved;
 }
 
 void DirectRomFSReader::StartPreload() {
-    if (preload_started.exchange(true)) {
+    if (!preload_allowed || preload_started.exchange(true)) {
         return;
     }
     const std::size_t total = GetSize();
@@ -53,11 +60,37 @@ void DirectRomFSReader::StartPreload() {
     if (!source || !source->IsOpen()) {
         return;
     }
-    if (total <= std::min<u64>(memory / 16, 1024ULL * 1024 * 1024)) {
-        preload_data.reset(new (std::nothrow) u8[total]);
+    const std::size_t limit =
+        static_cast<std::size_t>(std::min<u64>(memory / 16, 1024ULL * 1024 * 1024));
+    if (total <= limit) {
+        if (preload_memory.fetch_add(total) + total <= limit) {
+            preload_data.reset(new (std::nothrow) u8[total]);
+        }
+        if (preload_data) {
+            preload_reserved = total;
+        } else {
+            preload_memory -= total;
+        }
     }
-    preload_thread = std::thread(
-        [this, total, source = std::move(source)]() mutable { Preload(std::move(source), total); });
+    if (!preload_data) {
+        std::scoped_lock lock{warmed_mutex};
+        const std::string id = file->Filename() + "|" + std::to_string(total);
+        if (warmed == id) {
+            return;
+        }
+        warmed = id;
+    }
+    try {
+        preload_thread = std::thread([this, total, source = std::move(source)]() mutable {
+            try {
+                Preload(std::move(source), total);
+            } catch (const std::exception& e) {
+                LOG_WARNING(Service_FS, "reading the game's files ahead ended: {}", e.what());
+            }
+        });
+    } catch (const std::exception& e) {
+        LOG_WARNING(Service_FS, "no thread for reading the game's files ahead: {}", e.what());
+    }
 }
 
 void DirectRomFSReader::Preload(std::unique_ptr<FileUtil::IOFileBase> source, std::size_t total) {
@@ -87,6 +120,9 @@ void DirectRomFSReader::Preload(std::unique_ptr<FileUtil::IOFileBase> source, st
 }
 
 std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
+    if (offset >= GetSize()) {
+        return 0;
+    }
     length = std::min(length, GetSize() - offset);
     if (length == 0)
         return 0; // Crypto++ does not like zero size buffer

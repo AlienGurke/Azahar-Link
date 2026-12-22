@@ -247,6 +247,15 @@ private:
     friend class boost::serialization::access;
 };
 
+void NCCHData::EnablePreload() {
+    if (romfs_file) {
+        romfs_file->EnablePreload();
+    }
+    if (update_romfs_file) {
+        update_romfs_file->EnablePreload();
+    }
+}
+
 void ArchiveFactory_SelfNCCH::Register(Loader::AppLoader& app_loader) {
     u64 program_id = 0;
     if (app_loader.ReadProgramId(program_id) != Loader::ResultStatus::Success) {
@@ -277,6 +286,7 @@ void ArchiveFactory_SelfNCCH::Register(Loader::AppLoader& app_loader) {
 
         data.update_romfs_file = std::move(update_romfs_file);
     }
+    data.EnablePreload();
 
     std::vector<u8> buffer;
 

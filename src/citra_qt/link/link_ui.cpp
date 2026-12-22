@@ -1238,7 +1238,7 @@ void LinkUi::BuildClockMenu(QMenu* m) {
         const int d = QInputDialog::getInt(window, Q("group_clock"), Q("jump_set_ask"), jump_hours / 24,
                                            -3650, 3650, 1, &ok);
         if (ok) {
-            SetJump(d * 24 + jump_hours % 24);
+            SetJump(d * 24);
         }
     });
     QAction* real = m->addAction(Q("jump_reset"));
@@ -1829,13 +1829,12 @@ void LinkUi::Poll() {
     // the screen the game is on, for the log: at 30 pictures a second, 60 Hz without G-Sync /
     // FreeSync shows one picture longer about every 6 s (a 3DS makes 59.83 a second)
     if (running) {
-        const QWidget* const top = QApplication::activeWindow();
-        const QScreen* const scr = top ? top->screen() : nullptr;
+        const QScreen* const scr = window->screen();
         if (scr) {
             const QString now = QStringLiteral("%1, %2 x %3, %4 Hz")
                                     .arg(scr->name())
-                                    .arg(scr->size().width())
-                                    .arg(scr->size().height())
+                                    .arg(qRound(scr->size().width() * scr->devicePixelRatio()))
+                                    .arg(qRound(scr->size().height() * scr->devicePixelRatio()))
                                     .arg(scr->refreshRate(), 0, 'f', 2);
             if (now != shown_display) {
                 shown_display = now;

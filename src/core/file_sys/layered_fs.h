@@ -51,6 +51,10 @@ public:
     std::size_t GetSize() const override;
     std::size_t ReadFile(std::size_t offset, std::size_t length, u8* buffer) override;
 
+    void EnablePreload() override {
+        romfs->EnablePreload();
+    }
+
     bool DumpRomFS(const std::string& target_path);
 
     bool AllowsCachedReads() const override {

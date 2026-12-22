@@ -110,6 +110,9 @@ bool GraphicsPipeline::TryBuild(bool wait_built) {
     if (wait_built) {
         return true;
     }
+    if (shaders_pending || instance.IsPipelineCreationCacheControlSupported()) {
+        return false; // (it takes longer: the driver has just said so)
+    }
 
     // 3DS Link: most pipelines are there at once (the driver has them in its cache already:
     // Rumble World 18 of them in 1 ms, and 18 drawings were missing from a picture). So a short

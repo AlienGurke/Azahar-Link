@@ -20,6 +20,9 @@
 namespace FileSys {
 
 struct NCCHData {
+    // 3DS Link: the running game's files may be kept in memory (see DirectRomFSReader)
+    void EnablePreload();
+
     std::shared_ptr<std::vector<u8>> icon;
     std::shared_ptr<std::vector<u8>> logo;
     std::shared_ptr<std::vector<u8>> banner;
@@ -34,6 +37,9 @@ private:
         ar & banner;
         ar & romfs_file;
         ar & update_romfs_file;
+        if (Archive::is_loading::value) {
+            EnablePreload();
+        }
     }
     friend class boost::serialization::access;
 };
