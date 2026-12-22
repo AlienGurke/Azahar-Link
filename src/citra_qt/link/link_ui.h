@@ -56,9 +56,6 @@ public:
     /// full screen with OpenGL: without G-Sync / FreeSync, if set (link_fullscreen.h)
     static void FullscreenShown(QWidget* w);
     static void FullscreenLeft(QWidget* w); ///< before leaving it
-    /// full screen with OpenGL: without G-Sync / FreeSync, if set (link_fullscreen.h)
-    static void FullscreenShown(QWidget* w);
-    static void FullscreenLeft(QWidget* w); ///< before leaving it
 
 private:
     void OnConnect();
