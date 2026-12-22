@@ -435,7 +435,7 @@ std::string Language() {
     "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts); \"System data now...\": the console data and settings (user name, birthday, language, country), as Azahar's own \"Set Up System Files\"\n" \
     "- Clock: time jump by days (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
     "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n" \
-    "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window)\n" \
+    "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window); full screen without G-Sync / FreeSync (OpenGL; with Vulkan always): full refresh rate, colors as on the desktop on an OLED\n" \
     "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept\n" \
     "- Play time: open the dashboard, record play time on this PC, send it to the 3DS; while the 3DS notes the game in its Activity Log (setting on the 3DS), this PC does not count it again\n" \
     "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n" \
@@ -475,7 +475,7 @@ std::string Language() {
     "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften); „Systemdaten jetzt...“: Konsolendaten und Einstellungen (Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Set Up System Files“\n" \
     "- Uhrzeit: Zeitsprung tageweise (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
     "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), WLAN-Priorität\n" \
-    "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster)\n" \
+    "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster); Vollbild ohne G-Sync / FreeSync (OpenGL; mit Vulkan immer): volle Bildrate, auf einem OLED Farben wie auf dem Desktop\n" \
     "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups bleiben\n" \
     "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden; trägt der 3DS das Spiel in sein Aktivitätslog ein (Einstellung auf dem 3DS), zählt dieser PC es nicht noch einmal\n" \
     "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n" \
@@ -557,6 +557,8 @@ std::string Text(const char* key) {
                            "Spiel pausieren, wenn der 3DS zugeklappt wird"}},
         {"opt_blackout", {"Screen black while the 3DS is closed (game paused)",
                           "Bild schwarz, solange der 3DS zugeklappt ist (Spiel pausiert)"}},
+        {"opt_novrr", {"Full screen without G-Sync / FreeSync (OpenGL)",
+                       "Vollbild ohne G-Sync / FreeSync (OpenGL)"}},
         {"status_menu", {"Show 3DS battery and WiFi", "3DS-Akku und WLAN anzeigen"}},
         {"status_off", {"Off", "Aus"}},
         {"status_always", {"Always", "Immer"}},
@@ -2709,7 +2711,7 @@ void Client::Worker(std::string host) {
         std::thread activity_thread([this, &input_run] {
             Common::SetCurrentThreadName("3DS Link play time");
             while (input_run && !stop_requested) {
-                if (Activity::Enabled()) {
+                if (Activity::Enabled() && Activity::PlayingTid() == 0) {
                     const Activity::SyncInfo info = Activity::SyncConfig();
                     ActivitySync::Config cfg;
                     cfg.root = info.root;

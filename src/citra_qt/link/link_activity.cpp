@@ -3,6 +3,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <mutex>
+#include <ratio>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -29,9 +37,31 @@ constexpr u32 kEntrySize = 32; // version 1 had 24 (no console id): such a file 
 constexpr u16 kFlagWith3ds = 1;  // played with the 3DS (connected the whole session)
 constexpr u16 kFlagClosed = 2;   // the session ended normally (not cut off by a crash)
 
-using Clock = std::chrono::steady_clock;
+// Time while the PC is awake: std::chrono::steady_clock goes on in standby on Windows, so a
+// night with the laptop closed and a game open counted as play time
+struct AwakeClock {
+    using duration = std::chrono::nanoseconds;
+    using rep = duration::rep;
+    using period = duration::period;
+    using time_point = std::chrono::time_point<AwakeClock>;
+    static constexpr bool is_steady = true;
+    static time_point now() {
+#ifdef _WIN32
+        ULONGLONG t = 0; // (100 ns)
+        QueryUnbiasedInterruptTime(&t);
+        return time_point(std::chrono::duration_cast<duration>(
+            std::chrono::duration<long long, std::ratio<1, 10000000>>(static_cast<long long>(t))));
+#else
+        return time_point(std::chrono::duration_cast<duration>(
+            std::chrono::steady_clock::now().time_since_epoch()));
+#endif
+    }
+};
+using Clock = AwakeClock;
 
-bool g_enabled = true;
+std::atomic<bool> g_enabled{true};
+u64 g_game = 0; // the game that runs (also if its time is not counted)
+std::string g_game_name;
 std::atomic<u64> g_playing{0};
 std::atomic<int> g_3ds_logs{-1};
 std::atomic<u64> g_logs_tid{0}; // the game the answer is for
@@ -60,7 +90,9 @@ QString RootDir() {
 
 /// this PC's id: kept next to (not in) "activity", which also holds copies from other PCs
 QString PcId() {
+    static std::mutex mutex; // (the client thread asks too)
     static QString id;
+    std::scoped_lock lock{mutex};
     if (!id.isEmpty()) {
         return id;
     }
@@ -330,9 +362,16 @@ void EnsureTimer() {
 
 void SetEnabled(bool on) {
     if (!on && g_open) {
+        const u64 game = g_game;
+        const u64 now = g_playing;
         End();
+        g_game = game; // it goes on, only not counted
+        g_playing = now;
     }
-    g_enabled = on;
+    const bool was = g_enabled.exchange(on);
+    if (on && !was && g_game != 0 && g_playing != 0) {
+        Resume(g_game, g_game_name); // switched on while a game runs: counted from now on
+    }
 }
 
 bool Enabled() {
@@ -439,12 +478,14 @@ void Set3dsLogs(u64 title_id, int logs) {
 }
 
 void Resume(u64 title_id, const std::string& name) {
+    if (g_open && title_id != 0 && g_tid != title_id) {
+        End();
+    }
     g_playing = title_id;
+    g_game = title_id;
+    g_game_name = name;
     if (!g_enabled || title_id == 0) {
         return;
-    }
-    if (g_open && g_tid != title_id) {
-        End();
     }
     if (!g_open) {
         EnsurePcFile();
@@ -480,6 +521,7 @@ void Pause() {
 
 void End() {
     g_playing = 0;
+    g_game = 0;
     if (!g_open) {
         return;
     }

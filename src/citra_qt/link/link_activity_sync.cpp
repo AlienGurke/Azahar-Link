@@ -186,8 +186,9 @@ Io ReadRemote(const Transport& t, const std::string& path, uint64_t size,
 
 /// written next to it as "<file>.part" and swapped in: a cut connection leaves the old file
 Io WriteRemote(const Transport& t, const std::string& path, const std::vector<uint8_t>& data,
-               uint16_t& st) {
-    const std::string part = path + ".part";
+               uint16_t& st, const std::string& tag) {
+    // (named after this emulator: two of them sending the same file must not share it)
+    const std::string part = path + "." + tag + ".part";
     std::vector<uint8_t> in, resp;
     st = LINK_OK;
     uint64_t done = 0;
@@ -479,7 +480,7 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 continue;
             }
             uint16_t st = 0;
-            const Io res = WriteRemote(t, rpath, data, st);
+            const Io res = WriteRemote(t, rpath, data, st, c.tag);
             if (res == Io::Ok) {
                 n.up++;
                 if (f == own_pc) {

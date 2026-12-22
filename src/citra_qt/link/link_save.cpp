@@ -247,6 +247,18 @@ bool CopyFolder(const fs::path& from, const fs::path& to) {
     return !ec;
 }
 
+// a rename again for up to half a second: a virus scanner or a sync program can hold a file
+// of the folder open for a moment (Windows refuses the rename then)
+void RenameRetry(const fs::path& from, const fs::path& to, std::error_code& ec) {
+    for (int i = 0;; i++) {
+        fs::rename(from, to, ec);
+        if (!ec || i >= 10) {
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
 // puts `fresh` in the place of `target`: the old folder is renamed first and only removed
 // once the new one is in place (it is in the backup anyway)
 bool SwapIn(const fs::path& fresh, const fs::path& target) {
@@ -256,17 +268,19 @@ bool SwapIn(const fs::path& fresh, const fs::path& target) {
     fs::remove_all(old_dir, ec);
     const bool had_old = fs::exists(target);
     if (had_old) {
-        fs::rename(target, old_dir, ec);
+        RenameRetry(target, old_dir, ec);
         if (ec) {
+            Log(fmt::format("save: {} is in use ({})", FromPath(target), ec.message()));
             return false;
         }
     }
     fs::create_directories(target.parent_path(), ec);
-    fs::rename(fresh, target, ec);
+    RenameRetry(fresh, target, ec);
     if (ec) {
+        Log(fmt::format("save: {} could not be put in place ({})", FromPath(target), ec.message()));
         if (had_old) {
             std::error_code ec2;
-            fs::rename(old_dir, target, ec2); // put the old one back
+            RenameRetry(old_dir, target, ec2); // put the old one back
         }
         return false;
     }
@@ -732,6 +746,7 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         tmp += U8(".new");
         fs::remove_all(tmp, ec);
         if (!WriteTree(tree, tmp) || !SwapIn(tmp, dst)) {
+            Log(fmt::format("write: cache of the {} not written - loaded anew next time", name));
             fs::remove_all(tmp, ec);
             fs::remove_all(cache, ec); // never keep a cache that may not match
             cache_ok = false;
@@ -1187,28 +1202,18 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
     fs::path save_new = save_dir;
     save_new += U8(".3dslink-new");
     fs::remove_all(save_new, ec);
-    if (!WriteTree(save, save_new) || !SwapIn(save_new, save_dir)) {
+    if (!WriteTree(save, save_new)) {
         fs::remove_all(save_new, ec);
         result.message = Format(Text("save_write_failed"), FromPath(save_dir));
         return result;
     }
-    // Azahar's record of how the save was formatted: kept if there is one (the game made
-    // it), else the one of the 3DS, so the game does not format the save again
-    if (!fs::exists(save_meta)) {
-        LinkFormatInfo info = save.info;
-        if (!save.have_info) {
-            info = {};
-            info.totalSize = 0x100000;
-            info.directories = 64;
-            info.files = 64;
-        }
-        WriteFile(save_meta, &info, sizeof(info));
-    }
-
+    // (the extdata first: the save only changes once both are complete, never a new save with
+    // the old extdata)
+    fs::path ext_new = ext_dir;
+    ext_new += U8(".3dslink-new");
+    fs::remove_all(ext_new, ec);
+    const bool had_ext = fs::exists(ext_dir);
     if (ext_found > 0) {
-        fs::path ext_new = ext_dir;
-        ext_new += U8(".3dslink-new");
-        fs::remove_all(ext_new, ec);
         bool ok = WriteTree(ext, ext_new / "user");
         fs::create_directories(ext_new / "boss", ec);
         // keep Azahar's metadata and icon; else take the format of the 3DS
@@ -1234,9 +1239,37 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
         }
         if (!ok || !SwapIn(ext_new, ext_dir)) {
             fs::remove_all(ext_new, ec);
+            fs::remove_all(save_new, ec);
             result.message = Format(Text("save_write_failed"), FromPath(ext_dir));
             return result;
         }
+    }
+    if (!SwapIn(save_new, save_dir)) {
+        fs::remove_all(save_new, ec);
+        if (ext_found > 0) {
+            // the extdata back to what it was, so both still belong together
+            fs::remove_all(ext_new, ec);
+            const bool back = had_ext && CopyFolder(backup / "pc-extdata", ext_new) &&
+                              SwapIn(ext_new, ext_dir);
+            Log(std::string("save: extdata put back: ") + (back ? "ok" : had_ext ? "failed" : "none"));
+            if (!had_ext) {
+                fs::remove_all(ext_dir, ec);
+            }
+        }
+        result.message = Format(Text("save_write_failed"), FromPath(save_dir));
+        return result;
+    }
+    // Azahar's record of how the save was formatted: kept if there is one (the game made
+    // it), else the one of the 3DS, so the game does not format the save again
+    if (!fs::exists(save_meta)) {
+        LinkFormatInfo info = save.info;
+        if (!save.have_info) {
+            info = {};
+            info.totalSize = 0x100000;
+            info.directories = 64;
+            info.files = 64;
+        }
+        WriteFile(save_meta, &info, sizeof(info));
     }
 
     write_cache();
@@ -1339,7 +1372,7 @@ std::string RestoreBackup(u64 program_id, u64 extdata_id, const SaveBackup& back
     fs::path save_new = save_dir;
     save_new += U8(".3dslink-new");
     fs::remove_all(save_new, ec);
-    if (!WriteTree(save, save_new) || !SwapIn(save_new, save_dir)) {
+    if (!WriteTree(save, save_new)) {
         fs::remove_all(save_new, ec);
         return Format(Text("save_write_failed"), FromPath(save_dir));
     }
@@ -1360,11 +1393,18 @@ std::string RestoreBackup(u64 program_id, u64 extdata_id, const SaveBackup& back
         }
         if (!ok || !SwapIn(ext_new, ext_dir)) {
             fs::remove_all(ext_new, ec);
+            fs::remove_all(save_new, ec);
             return Format(Text("save_write_failed"), FromPath(ext_dir));
         }
     }
+    if (!SwapIn(save_new, save_dir)) {
+        fs::remove_all(save_new, ec);
+        return Format(Text("save_write_failed"), FromPath(save_dir));
+    }
     // 3. to the 3DS (checked like every write)
-    const SaveExportResult w = ExportSaveTo3DS(program_id, extdata_id, progress, false);
+    // (Azahar had the 3DS's save already: then step 1 made no backup of it)
+    const SaveExportResult w =
+        ExportSaveTo3DS(program_id, extdata_id, progress, r.backup_dir.empty());
     if (w.outcome == SaveExportResult::Outcome::Written ||
         w.outcome == SaveExportResult::Outcome::NothingToDo) {
         Log("restore: done");
