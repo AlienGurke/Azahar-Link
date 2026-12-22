@@ -39,6 +39,13 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="toggle_discord_time">
+        <property name="text">
+         <string>Show the elapsed time</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="toggle_discord_hide_idle">
         <property name="text">
          <string>Show nothing while no game is running</string>

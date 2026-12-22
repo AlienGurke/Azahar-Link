@@ -115,6 +115,8 @@ struct Values {
     Settings::Setting<bool> discord_game_icon{false, Settings::Keys::discord_game_icon};
     // nothing in Discord while no game runs
     Settings::Setting<bool> discord_hide_idle{false, Settings::Keys::discord_hide_idle};
+    // how long the game has been running
+    Settings::Setting<bool> discord_show_time{true, Settings::Keys::discord_show_time};
 #endif
 
     // Game List

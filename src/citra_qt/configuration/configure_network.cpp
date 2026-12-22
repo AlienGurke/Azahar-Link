@@ -34,6 +34,7 @@ void ConfigureWeb::SetConfiguration() {
 #ifdef ENABLE_DISCORD_RPC
     ui->toggle_discordrpc->setChecked(UISettings::values.enable_discord_presence.GetValue());
     ui->toggle_discord_game->setChecked(UISettings::values.discord_show_game.GetValue());
+    ui->toggle_discord_time->setChecked(UISettings::values.discord_show_time.GetValue());
     ui->toggle_discord_hide_idle->setChecked(UISettings::values.discord_hide_idle.GetValue());
     // (0 cover, 1 icon, 2 logo)
     ui->discord_picture_combobox->setCurrentIndex(
@@ -44,6 +45,7 @@ void ConfigureWeb::SetConfiguration() {
     const auto sync = [this] {
         const bool on = ui->toggle_discordrpc->isChecked();
         ui->toggle_discord_game->setEnabled(on);
+        ui->toggle_discord_time->setEnabled(on);
         ui->toggle_discord_hide_idle->setEnabled(on);
         ui->discord_picture_label->setEnabled(on && ui->toggle_discord_game->isChecked());
         ui->discord_picture_combobox->setEnabled(on && ui->toggle_discord_game->isChecked());
@@ -59,6 +61,7 @@ void ConfigureWeb::ApplyConfiguration() {
 #ifdef ENABLE_DISCORD_RPC
     UISettings::values.enable_discord_presence = ui->toggle_discordrpc->isChecked();
     UISettings::values.discord_show_game = ui->toggle_discord_game->isChecked();
+    UISettings::values.discord_show_time = ui->toggle_discord_time->isChecked();
     UISettings::values.discord_hide_idle = ui->toggle_discord_hide_idle->isChecked();
     UISettings::values.discord_show_cover = ui->discord_picture_combobox->currentIndex() != 2;
     if (ui->discord_picture_combobox->currentIndex() != 2) {

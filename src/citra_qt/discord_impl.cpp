@@ -118,11 +118,11 @@ void DiscordImpl::Update(bool is_powered_on) {
         Discord_ClearPresence();
         return;
     }
-    auto truncate = [](const std::string& str, std::size_t maxLen = 128) -> std::string {
-        if (str.length() <= maxLen) {
-            return str;
-        }
-        return str.substr(0, maxLen - 3) + "...";
+    // Discord takes 128 characters. Counted in characters, not bytes: cut in the middle of one
+    // (Japanese titles have 3 bytes per character), Discord would not take the text at all.
+    auto truncate = [](const std::string& str) {
+        const QString text = QString::fromStdString(str);
+        return text.size() <= 128 ? str : (text.left(125) + QStringLiteral("...")).toStdString();
     };
 
     std::string title;
@@ -176,7 +176,9 @@ void DiscordImpl::Update(bool is_powered_on) {
             presence.state = title.c_str();
         }
     }
-    presence.startTimestamp = start_time;
+    if (UISettings::values.discord_show_time.GetValue()) {
+        presence.startTimestamp = start_time;
+    }
     Discord_UpdatePresence(&presence);
 }
 } // namespace DiscordRPC
