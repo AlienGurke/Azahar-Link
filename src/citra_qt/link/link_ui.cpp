@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstring>
 
+#include <QApplication>
 #include <QAction>
 #include <QActionGroup>
 #include <QDesktopServices>
@@ -36,6 +37,7 @@
 #include "citra_qt/uisettings.h"
 #include "citra_qt/bootmanager.h"
 #include "citra_qt/link/link_client.h"
+#include "citra_qt/link/link_fullscreen.h"
 #include "citra_qt/link/link_osd.h"
 #include "citra_qt/link/link_save.h"
 #include "citra_qt/link/link_activity.h"
@@ -142,6 +144,17 @@ void LinkUi::UpdateLibrary() {
     }
     library_names = std::move(names);
     Get().SetLibrary(text);
+}
+
+void LinkUi::FullscreenShown(QWidget* w) {
+    if (instance && instance->no_vrr &&
+        Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::OpenGL) {
+        Fullscreen::KeepComposed(w);
+    }
+}
+
+void LinkUi::FullscreenLeft(QWidget* w) {
+    Fullscreen::Leave(w);
 }
 
 LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
@@ -404,6 +417,17 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
         Get().wifi_prio = cur;
     }
 
+#ifdef _WIN32
+    // OpenGL full screen without G-Sync / FreeSync (with Vulkan always so: no exclusive mode)
+    add_check(pc_menu, "opt_novrr", "fullscreen_no_vrr", [this](bool on) {
+        no_vrr = on;
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (w->isFullScreen() && (w == window || qobject_cast<GRenderWindow*>(w))) {
+                on ? FullscreenShown(w) : FullscreenLeft(w); // at once
+            }
+        }
+    });
+#endif
     // the picture on the PC: the 3DS battery and WiFi
     {
         status_mode = std::clamp(settings->value(QStringLiteral("status_mode"), 0).toInt(), 0, 8);
@@ -925,7 +949,7 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
             const uint32_t id = next_id++;
             show(Text("ask_on_3ds"));
             if (!c.Ask(id, game_title + "\n\n" + question)) {
-                return 1; // no question possible: the 3DS save as always
+                return -1; // the question did not get there: asked on the PC instead
             }
             const auto t0 = std::chrono::steady_clock::now();
             while (true) {
@@ -937,8 +961,8 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
                     return -1;
                 }
                 if (std::chrono::steady_clock::now() - t0 > std::chrono::minutes(10)) {
-                    c.CancelAsk(id); // nobody answers: the 3DS save (the PC one is a backup)
-                    return 1;
+                    c.CancelAsk(id); // nobody answers: nothing is replaced
+                    return -1;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }

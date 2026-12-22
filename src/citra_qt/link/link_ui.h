@@ -53,6 +53,12 @@ public:
     /// Called after a game stopped: writes its save back to the 3DS if that is switched on
     /// and the save was loaded from the 3DS when the game started.
     static void AfterShutdown(QWidget* parent);
+    /// full screen with OpenGL: without G-Sync / FreeSync, if set (link_fullscreen.h)
+    static void FullscreenShown(QWidget* w);
+    static void FullscreenLeft(QWidget* w); ///< before leaving it
+    /// full screen with OpenGL: without G-Sync / FreeSync, if set (link_fullscreen.h)
+    static void FullscreenShown(QWidget* w);
+    static void FullscreenLeft(QWidget* w); ///< before leaving it
 
 private:
     void OnConnect();
@@ -92,6 +98,7 @@ private:
     std::vector<std::function<void()>> relabel;
     // connection / picture on the PC (as in melonDS-Link)
     bool pause_on_loss = true;
+    bool no_vrr = true;
     bool pause_on_lid = true;
     bool blackout = false;
     int status_mode = 0;      // 0 off, 1 always, 2 moving, 3.. every 5/10/20/30/60 min, 8 wandering

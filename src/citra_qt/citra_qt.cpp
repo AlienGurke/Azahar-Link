@@ -2913,12 +2913,14 @@ void GMainWindow::ShowFullscreen() {
         WindowCornerManager::instance().blockRoundedCorners(this, true);
 #endif
         showFullScreen();
+        Link::LinkUi::FullscreenShown(this);
     } else {
         UISettings::values.renderwindow_geometry = render_window->saveGeometry();
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, true);
 #endif
         render_window->showFullScreen();
+        Link::LinkUi::FullscreenShown(render_window);
     }
 }
 
@@ -2926,12 +2928,14 @@ void GMainWindow::HideFullscreen() {
     if (ui->action_Single_Window_Mode->isChecked()) {
         statusBar()->setVisible(ui->action_Show_Status_Bar->isChecked());
         ui->menubar->show();
+        Link::LinkUi::FullscreenLeft(this);
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(this, false);
 #endif
         showNormal();
         restoreGeometry(UISettings::values.geometry);
     } else {
+        Link::LinkUi::FullscreenLeft(render_window);
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, false);
 #endif
