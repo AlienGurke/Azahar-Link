@@ -57,7 +57,25 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
     const u32 queue_family_indices_count = exclusive ? 1u : 2u;
     const vk::SharingMode sharing_mode =
         exclusive ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent;
+
+    // Never exclusive full screen: without this the driver decides by itself when a window
+    // covers the whole screen, and leaves it again as soon as anything lies on the picture (the
+    // link's messages, a notification, a frame generation overlay) - the whole monitor can go
+    // black for a moment each time. (The struct is that of vulkan_win32.h.)
+    struct FullScreenExclusiveInfo {
+        VkStructureType sType;
+        void* pNext;
+        int fullScreenExclusive;
+    };
+    constexpr int FullScreenExclusiveDisallowed = 2;
+    const FullScreenExclusiveInfo full_screen_info = {
+        .sType = VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT,
+        .pNext = nullptr,
+        .fullScreenExclusive = FullScreenExclusiveDisallowed,
+    };
+
     const vk::SwapchainCreateInfoKHR swapchain_info = {
+        .pNext = instance.IsFullScreenExclusiveSupported() ? &full_screen_info : nullptr,
         .surface = surface,
         .minImageCount = image_count,
         .imageFormat = surface_format.format,

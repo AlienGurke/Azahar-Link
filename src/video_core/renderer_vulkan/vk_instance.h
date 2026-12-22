@@ -131,6 +131,11 @@ public:
         return features.samplerAnisotropy;
     }
 
+    /// Returns true when VK_EXT_full_screen_exclusive is enabled (Windows)
+    bool IsFullScreenExclusiveSupported() const {
+        return full_screen_exclusive;
+    }
+
     /// Returns true when VK_KHR_timeline_semaphore is supported
     bool IsTimelineSemaphoreSupported() const {
         return timeline_semaphores;
@@ -336,6 +341,7 @@ protected:
     bool triangle_fan_supported{true};
     bool image_view_reinterpretation{true};
     u32 min_vertex_stride_alignment{1};
+    bool full_screen_exclusive{};
     bool timeline_semaphores{};
     bool extended_dynamic_state{};
     bool custom_border_color{};

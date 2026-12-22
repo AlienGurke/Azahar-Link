@@ -251,7 +251,6 @@ if (ENABLE_QT)
         "discord_only_game"
         "discord_game_icon"
         "discord_hide_idle"
-        "discord_show_time"
         "iconSize"
         "row1" # The keys for this and...
         "row2" # this suck ass.

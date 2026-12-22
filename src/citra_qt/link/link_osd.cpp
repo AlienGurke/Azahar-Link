@@ -4,12 +4,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <string>
 #include <QBitmap>
 #include <QDateTime>
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 #include "citra_qt/link/link_osd.h"
+#include "video_core/renderer_base.h"
 
 namespace Link {
 
@@ -26,6 +29,33 @@ void MakeOverlay(QWidget* w) {
     w->setAttribute(Qt::WA_ShowWithoutActivating);
     w->setFocusPolicy(Qt::NoFocus);
     w->hide();
+}
+
+// (for the log: does a flash of the monitor come with one of them?)
+void Show(QWidget* w, bool on, const char* what) {
+    if (on == !w->isHidden()) { // (isVisible is false too while the picture itself is hidden)
+        return;
+    }
+    w->setVisible(on);
+    VideoCore::GetLinkPacing().Event(VideoCore::LinkPacing::EvOverlay,
+                                     std::string(what) + (on ? " shown" : " hidden"));
+}
+
+// Above the picture, but not raised again and again: with the messages and the status both
+// shown they took turns at the top, so the windows over the picture were reordered all the time
+void KeepAbove(QWidget* w, std::initializer_list<QWidget*> own) {
+    const QObjectList& all = w->parentWidget()->children(); // the topmost one last
+    for (auto it = all.rbegin(); it != all.rend(); ++it) {
+        if (*it == w) {
+            return;
+        }
+        const bool is_own = std::any_of(own.begin(), own.end(),
+                                        [&](QWidget* o) { return static_cast<QObject*>(o) == *it; });
+        if ((*it)->isWidgetType() && !is_own) {
+            break; // the picture lies above it
+        }
+    }
+    w->raise();
 }
 } // namespace
 
@@ -123,9 +153,7 @@ void Osd::AddMessage(const QString& text) {
 }
 
 void Osd::SetBlackout(bool on) {
-    if (on != black->isVisible()) {
-        black->setVisible(on);
-    }
+    Show(black, on, "black");
     Update();
 }
 
@@ -134,7 +162,7 @@ void Osd::Update() {
     const int w = render->width(), h = render->height();
     if (black->isVisible()) {
         black->setGeometry(0, 0, w, h);
-        black->raise();
+        KeepAbove(black, {status, messages});
     }
 
     // messages, top left, the newest at the bottom
@@ -150,9 +178,9 @@ void Osd::Update() {
     const bool show_messages = visible && !lines.isEmpty() && !black->isVisible();
     if (show_messages) {
         messages->move(kMargin, kMargin);
-        messages->raise();
+        KeepAbove(messages, {status, black});
     }
-    messages->setVisible(show_messages);
+    Show(messages, show_messages, "messages");
 
     // status, top right; moving slowly if wanted (no pixel of an OLED shows the same for long)
     const bool show_status = visible && status_mode != 0 && !black->isVisible();
@@ -175,9 +203,9 @@ void Osd::Update() {
             dy = static_cast<int>(20.0 * (0.5 - 0.5 * std::cos(t * 6.283185307 / 457.0)));
         }
         status->move(w - kMargin - status->width() - dx, kMargin + dy);
-        status->raise();
+        KeepAbove(status, {messages, black});
     }
-    status->setVisible(show_status);
+    Show(status, show_status, "status");
 }
 
 } // namespace Link

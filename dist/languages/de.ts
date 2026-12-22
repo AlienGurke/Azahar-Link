@@ -4217,10 +4217,6 @@ Ziehe Punkte, um ihre Position zu verändern, oder doppelklicke auf Zellen in de
         <translation>Nur das Spiel (sein Name anstelle von „Azahar Emulator“)</translation>
     </message>
     <message>
-        <source>Show the elapsed time</source>
-        <translation>Spielzeit zeigen</translation>
-    </message>
-    <message>
         <source>Show nothing while no game is running</source>
         <translation>Nichts zeigen, solange kein Spiel läuft</translation>
     </message>

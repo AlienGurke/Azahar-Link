@@ -54,6 +54,7 @@ constexpr const char* kEventNames[LinkPacing::EvCount] = {
     "top screen black for 1-4 frames in what Azahar drew",
     "bottom screen black for 1-4 frames in what Azahar drew",
     "the game's 3D slider",
+    "on-screen text or black",
 };
 } // namespace
 

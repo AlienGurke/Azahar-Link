@@ -180,9 +180,7 @@ void DiscordImpl::Update(bool is_powered_on) {
             presence.state = title.c_str();
         }
     }
-    if (UISettings::values.discord_show_time.GetValue()) {
-        presence.startTimestamp = start_time;
-    }
+    presence.startTimestamp = start_time;
     Discord_UpdatePresence(&presence);
 }
 } // namespace DiscordRPC

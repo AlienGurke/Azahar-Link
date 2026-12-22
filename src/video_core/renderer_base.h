@@ -231,6 +231,7 @@ public:
         EvDarkTop,         // top screen black for 1-4 frames in what Azahar drew
         EvDarkBottom,      // ... bottom screen
         EvGame3D,          // the game was told the 3D slider went up/down (stereo on/off)
+        EvOverlay,         // something of the link's own over the picture shown or hidden
         EvCount
     };
     void Event(EventKind kind, const std::string& detail = {});
