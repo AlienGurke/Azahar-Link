@@ -479,6 +479,11 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
             apt->GetAppletManager()->SetSysMenuArg(restore_sys_menu_arg.value());
             restore_sys_menu_arg.reset();
         }
+        if (restore_app_jump_parameters.has_value()) {
+            apt->GetAppletManager()->SetApplicationJumpParameters(
+                restore_app_jump_parameters.value());
+            restore_app_jump_parameters.reset();
+        }
         apt->SetWirelessRebootInfoBuffer(restore_wireless_reboot_info);
     }
 
@@ -851,6 +856,7 @@ void System::Reset() {
     if (auto apt = Service::APT::GetModule(*this)) {
         restore_deliver_arg = apt->GetAppletManager()->ReceiveDeliverArg();
         restore_sys_menu_arg = apt->GetAppletManager()->GetSysMenuArg();
+        restore_app_jump_parameters = apt->GetAppletManager()->GetApplicationJumpParameters();
         restore_wireless_reboot_info = apt->GetWirelessRebootInfoBuffer();
     }
     if (auto plg_ldr = Service::PLGLDR::GetService(*this)) {
