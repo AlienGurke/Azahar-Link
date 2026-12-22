@@ -4077,6 +4077,14 @@ Ziehe Punkte, um ihre Position zu verändern, oder doppelklicke auf Zellen in de
 <context>
     <name>ConfigureUi</name>
     <message>
+        <source>For example &quot;Pokémon Blaue Edition&quot; instead of &quot;Pokémon Blaue&quot;. Also in the window title, in the Discord status and in the list on the 3DS.</source>
+        <translation>Zum Beispiel „Pokémon Blaue Edition“ statt „Pokémon Blaue“. Auch im Fenstertitel, im Discord-Status und in der Liste auf dem 3DS.</translation>
+    </message>
+    <message>
+        <source>Full game names where the short one is cut down</source>
+        <translation>Volle Spielnamen, wo der kurze gekürzt ist</translation>
+    </message>
+    <message>
         <location filename="../../src/citra_qt/configuration/configure_ui.ui" line="17"/>
         <source>General</source>
         <translation>Allgemein</translation>
@@ -4199,6 +4207,38 @@ Ziehe Punkte, um ihre Position zu verändern, oder doppelklicke auf Zellen in de
         <location filename="../../src/citra_qt/configuration/configure_network.ui" line="23"/>
         <source>Show current application in your Discord status</source>
         <translation>Zeige die derzeitige Anwendung in deinem Discord Status</translation>
+    </message>
+    <message>
+        <source>Show the game&apos;s name</source>
+        <translation>Namen des Spiels zeigen</translation>
+    </message>
+    <message>
+        <source>Only the game (its name in place of &quot;Azahar Emulator&quot;)</source>
+        <translation>Nur das Spiel (sein Name anstelle von „Azahar Emulator“)</translation>
+    </message>
+    <message>
+        <source>Show nothing while no game is running</source>
+        <translation>Nichts zeigen, solange kein Spiel läuft</translation>
+    </message>
+    <message>
+        <source>Picture:</source>
+        <translation>Bild:</translation>
+    </message>
+    <message>
+        <source>Discord loads the picture from the internet. Not every game has an icon there; then the cover is shown.</source>
+        <translation>Discord lädt das Bild aus dem Internet. Nicht jedes Spiel hat dort ein Symbol, dann erscheint das Cover.</translation>
+    </message>
+    <message>
+        <source>Cover of the game (from GameTDB)</source>
+        <translation>Cover des Spiels (von GameTDB)</translation>
+    </message>
+    <message>
+        <source>Icon of the game (from Rich Presence U)</source>
+        <translation>Symbol des Spiels (von Rich Presence U)</translation>
+    </message>
+    <message>
+        <source>Azahar logo</source>
+        <translation>Azahar-Logo</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/configuration/configure_network.ui" line="33"/>

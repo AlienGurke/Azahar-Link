@@ -34,12 +34,19 @@ void ConfigureWeb::SetConfiguration() {
 #ifdef ENABLE_DISCORD_RPC
     ui->toggle_discordrpc->setChecked(UISettings::values.enable_discord_presence.GetValue());
     ui->toggle_discord_game->setChecked(UISettings::values.discord_show_game.GetValue());
-    ui->toggle_discord_cover->setChecked(UISettings::values.discord_show_cover.GetValue());
+    ui->toggle_discord_hide_idle->setChecked(UISettings::values.discord_hide_idle.GetValue());
+    // (0 cover, 1 icon, 2 logo)
+    ui->discord_picture_combobox->setCurrentIndex(
+        !UISettings::values.discord_show_cover.GetValue()  ? 2
+        : UISettings::values.discord_game_icon.GetValue() ? 1
+                                                           : 0);
     ui->toggle_discord_only_game->setChecked(UISettings::values.discord_only_game.GetValue());
     const auto sync = [this] {
         const bool on = ui->toggle_discordrpc->isChecked();
         ui->toggle_discord_game->setEnabled(on);
-        ui->toggle_discord_cover->setEnabled(on && ui->toggle_discord_game->isChecked());
+        ui->toggle_discord_hide_idle->setEnabled(on);
+        ui->discord_picture_label->setEnabled(on && ui->toggle_discord_game->isChecked());
+        ui->discord_picture_combobox->setEnabled(on && ui->toggle_discord_game->isChecked());
         ui->toggle_discord_only_game->setEnabled(on && ui->toggle_discord_game->isChecked());
     };
     connect(ui->toggle_discordrpc, &QCheckBox::toggled, this, sync);
@@ -52,7 +59,11 @@ void ConfigureWeb::ApplyConfiguration() {
 #ifdef ENABLE_DISCORD_RPC
     UISettings::values.enable_discord_presence = ui->toggle_discordrpc->isChecked();
     UISettings::values.discord_show_game = ui->toggle_discord_game->isChecked();
-    UISettings::values.discord_show_cover = ui->toggle_discord_cover->isChecked();
+    UISettings::values.discord_hide_idle = ui->toggle_discord_hide_idle->isChecked();
+    UISettings::values.discord_show_cover = ui->discord_picture_combobox->currentIndex() != 2;
+    if (ui->discord_picture_combobox->currentIndex() != 2) {
+        UISettings::values.discord_game_icon = ui->discord_picture_combobox->currentIndex() == 1;
+    }
     UISettings::values.discord_only_game = ui->toggle_discord_only_game->isChecked();
 #endif
 

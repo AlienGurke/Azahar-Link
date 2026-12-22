@@ -863,6 +863,8 @@ void QtConfig::ReadUIValues() {
         ReadBasicSetting(UISettings::values.discord_show_game);
         ReadBasicSetting(UISettings::values.discord_show_cover);
         ReadBasicSetting(UISettings::values.discord_only_game);
+        ReadBasicSetting(UISettings::values.discord_game_icon);
+        ReadBasicSetting(UISettings::values.discord_hide_idle);
 #endif
         ReadBasicSetting(UISettings::values.screenshot_resolution_factor);
 
@@ -896,6 +898,7 @@ void QtConfig::ReadUIGameListValues() {
 
     ReadBasicSetting(UISettings::values.game_list_icon_size);
     ReadBasicSetting(UISettings::values.game_list_row_1);
+    ReadBasicSetting(Settings::values.full_game_names);
     ReadBasicSetting(UISettings::values.game_list_row_2);
     ReadBasicSetting(UISettings::values.game_list_hide_no_icon);
     ReadBasicSetting(UISettings::values.game_list_single_line_mode);
@@ -1409,6 +1412,8 @@ void QtConfig::SaveUIValues() {
         WriteBasicSetting(UISettings::values.discord_show_game);
         WriteBasicSetting(UISettings::values.discord_show_cover);
         WriteBasicSetting(UISettings::values.discord_only_game);
+        WriteBasicSetting(UISettings::values.discord_game_icon);
+        WriteBasicSetting(UISettings::values.discord_hide_idle);
 #endif
         WriteBasicSetting(UISettings::values.screenshot_resolution_factor);
 
@@ -1442,6 +1447,7 @@ void QtConfig::SaveUIGameListValues() {
 
     WriteBasicSetting(UISettings::values.game_list_icon_size);
     WriteBasicSetting(UISettings::values.game_list_row_1);
+    WriteBasicSetting(Settings::values.full_game_names);
     WriteBasicSetting(UISettings::values.game_list_row_2);
     WriteBasicSetting(UISettings::values.game_list_hide_no_icon);
     WriteBasicSetting(UISettings::values.game_list_single_line_mode);

@@ -541,6 +541,8 @@ struct Values {
     Setting<bool> plugin_loader_enabled{false, Keys::plugin_loader};
     Setting<bool> allow_plugin_loader{true, Keys::allow_plugin_loader};
     Setting<u16> steps_per_hour{0, Keys::steps_per_hour};
+    // Azahar Link: the full name where a game's short title is cut down
+    Setting<bool> full_game_names{true, Keys::full_game_names};
     Setting<bool> apply_region_free_patch{true, Keys::apply_region_free_patch};
 
     // Renderer

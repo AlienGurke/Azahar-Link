@@ -5,6 +5,7 @@
 #pragma once
 
 #include "citra_qt/discord.h"
+#include "common/common_types.h"
 
 namespace Core {
 class System;
@@ -22,6 +23,8 @@ public:
 
 private:
     const Core::System& system;
+    s64 start_time = 0;
+    bool was_powered_on = false;
 };
 
 } // namespace DiscordRPC

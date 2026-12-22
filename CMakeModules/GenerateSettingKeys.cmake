@@ -32,6 +32,7 @@ foreach(KEY IN ITEMS
     "allow_plugin_loader"
     "steps_per_hour"
     "apply_region_free_patch"
+    "full_game_names"
     "graphics_api"
     "physical_device"
     "use_gles"
@@ -248,6 +249,8 @@ if (ENABLE_QT)
         "discord_show_game"
         "discord_show_cover"
         "discord_only_game"
+        "discord_game_icon"
+        "discord_hide_idle"
         "iconSize"
         "row1" # The keys for this and...
         "row2" # this suck ass.

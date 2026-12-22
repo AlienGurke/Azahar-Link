@@ -63,6 +63,7 @@ void ConfigureUi::SetConfiguration() {
         static_cast<int>(UISettings::values.game_list_row_1.GetValue()));
     ui->row_2_text_combobox->setCurrentIndex(
         static_cast<int>(UISettings::values.game_list_row_2.GetValue()) + 1);
+    ui->toggle_full_game_names->setChecked(Settings::values.full_game_names.GetValue());
     ui->toggle_hide_no_icon->setChecked(UISettings::values.game_list_hide_no_icon.GetValue());
     ui->toggle_single_line_mode->setChecked(
         UISettings::values.game_list_single_line_mode.GetValue());
@@ -79,6 +80,7 @@ void ConfigureUi::ApplyConfiguration() {
         static_cast<UISettings::GameListText>(ui->row_1_text_combobox->currentIndex());
     UISettings::values.game_list_row_2 =
         static_cast<UISettings::GameListText>(ui->row_2_text_combobox->currentIndex() - 1);
+    Settings::values.full_game_names = ui->toggle_full_game_names->isChecked();
     UISettings::values.game_list_hide_no_icon = ui->toggle_hide_no_icon->isChecked();
     UISettings::values.game_list_single_line_mode = ui->toggle_single_line_mode->isChecked();
     UISettings::values.show_advanced_frametime_info = ui->show_advanced_frametime_info->isChecked();

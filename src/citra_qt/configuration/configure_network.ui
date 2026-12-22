@@ -32,18 +32,58 @@
        </widget>
       </item>
       <item>
-       <widget class="QCheckBox" name="toggle_discord_cover">
-        <property name="text">
-         <string>Show the game's cover (from GameTDB)</string>
-        </property>
-       </widget>
-      </item>
-      <item>
        <widget class="QCheckBox" name="toggle_discord_only_game">
         <property name="text">
          <string>Only the game (its name in place of "Azahar Emulator")</string>
         </property>
        </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="toggle_discord_hide_idle">
+        <property name="text">
+         <string>Show nothing while no game is running</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="discord_picture_layout">
+        <item>
+         <widget class="QLabel" name="discord_picture_label">
+          <property name="text">
+           <string>Picture:</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="discord_picture_combobox">
+          <property name="toolTip">
+           <string>Discord loads the picture from the internet. Not every game has an icon there; then the cover is shown.</string>
+          </property>
+          <item>
+           <property name="text">
+            <string>Cover of the game (from GameTDB)</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>Icon of the game (from Rich Presence U)</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>Azahar logo</string>
+           </property>
+          </item>
+         </widget>
+        </item>
+        <item>
+         <spacer name="discord_picture_spacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </spacer>
+        </item>
+       </layout>
       </item>
      </layout>
     </widget>

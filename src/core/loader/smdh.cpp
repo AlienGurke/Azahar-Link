@@ -6,6 +6,7 @@
 #include <cstring>
 #include <vector>
 #include "common/common_types.h"
+#include "common/settings.h"
 #include "core/loader/loader.h"
 #include "core/loader/smdh.h"
 #include "video_core/utils.h"
@@ -82,7 +83,8 @@ std::u16string SMDH::GetDisplayTitle(Loader::SMDH::TitleLanguage language) const
     const std::u16string short_text = text(GetShortTitle(language));
     const auto short_words = words(short_text);
     const auto long_words = words(text(GetLongTitle(language)));
-    if (short_words.empty() || long_words.size() <= short_words.size()) {
+    if (!Settings::values.full_game_names.GetValue() || short_words.empty() ||
+        long_words.size() <= short_words.size()) {
         return short_text;
     }
     // ("FBI - Open source title manager": homebrew, a description and not the name)

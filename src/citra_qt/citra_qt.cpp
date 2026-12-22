@@ -3186,8 +3186,9 @@ void GMainWindow::OnConfigure() {
 #ifdef ENABLE_DISCORD_RPC
         if (UISettings::values.enable_discord_presence.GetValue() != old_discord_presence) {
             SetDiscordEnabled(UISettings::values.enable_discord_presence.GetValue());
-            discord_rpc->Update(system.IsPoweredOn());
         }
+        // (always: what it shows may have changed)
+        discord_rpc->Update(system.IsPoweredOn());
 #endif
 #ifdef __unix__
         if (Settings::values.enable_gamemode.GetValue() != old_gamemode) {

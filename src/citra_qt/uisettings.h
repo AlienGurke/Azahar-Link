@@ -111,6 +111,10 @@ struct Values {
     Settings::Setting<bool> discord_show_cover{true, Settings::Keys::discord_show_cover};
     // only the game: its name in place of "Azahar Emulator", no Azahar logo
     Settings::Setting<bool> discord_only_game{true, Settings::Keys::discord_only_game};
+    // the picture (with discord_show_cover on): the game's icon instead of its cover
+    Settings::Setting<bool> discord_game_icon{false, Settings::Keys::discord_game_icon};
+    // nothing in Discord while no game runs
+    Settings::Setting<bool> discord_hide_idle{false, Settings::Keys::discord_hide_idle};
 #endif
 
     // Game List

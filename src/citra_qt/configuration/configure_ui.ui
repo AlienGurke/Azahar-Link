@@ -186,6 +186,16 @@
          </layout>
         </item>
         <item>
+         <widget class="QCheckBox" name="toggle_full_game_names">
+          <property name="toolTip">
+           <string>For example "Pokémon Blaue Edition" instead of "Pokémon Blaue". Also in the window title, in the Discord status and in the list on the 3DS.</string>
+          </property>
+          <property name="text">
+           <string>Full game names where the short one is cut down</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="QCheckBox" name="toggle_hide_no_icon">
           <property name="text">
            <string>Hide titles without icon</string>
