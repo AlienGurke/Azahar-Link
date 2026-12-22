@@ -5,6 +5,9 @@
 #pragma once
 
 #include <array>
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include <shared_mutex>
 #include <boost/serialization/array.hpp>
 #include <boost/serialization/base_object.hpp>
@@ -45,12 +48,18 @@ private:
  */
 class DirectRomFSReader : public RomFSReader {
 public:
-    DirectRomFSReader(std::unique_ptr<FileUtil::IOFileBase>&& file) : file(std::move(file)) {}
+    DirectRomFSReader(std::unique_ptr<FileUtil::IOFileBase>&& file_)
+        : file(std::move(file_)), size(file->GetSize()) {}
 
     ~DirectRomFSReader() override = default;
 
     std::size_t GetSize() const override {
-        return file->GetSize();
+        // 3DS Link: asked once. Windows lets a question to the file wait until a read of it on
+        // another thread is done, and every read of the game asks
+        if (size == 0) {
+            size = file->GetSize(); // (after loading a state)
+        }
+        return size;
     }
 
     std::size_t ReadFile(std::size_t offset, std::size_t length, u8* buffer) override;
@@ -61,6 +70,13 @@ public:
 
 private:
     std::unique_ptr<FileUtil::IOFileBase> file;
+    mutable std::atomic<std::size_t> size{0};
+
+    // 3DS Link: the big reads (made on threads of their own) have the file open once more: with
+    // one for all, the emulation stood still for the rest of a big read (~10 ms each: a picture
+    // too late, in Rumble World several times in 10 s)
+    std::unique_ptr<FileUtil::IOFileBase> big_file;
+    std::mutex big_mutex;
 
     // Total cache size: 128KB
     static constexpr std::size_t cache_line_size = (1 << 13); // About 8KB

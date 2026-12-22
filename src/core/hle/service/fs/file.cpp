@@ -60,6 +60,24 @@ void File::Read(Kernel::HLERequestContext& ctx) {
     u32 length = rp.Pop<u32>();
     LOG_TRACE(Service_FS, "Read {}: offset=0x{:x} length=0x{:08X}", GetName(), offset, length);
 
+    // 3DS Link: a read that holds up the emulation, for the log
+    struct SlowRead {
+        const File& self;
+        const u64& offset;
+        const u32& length;
+        std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        ~SlowRead() {
+            const double ms = std::chrono::duration<double, std::milli>(
+                                  std::chrono::steady_clock::now() - start)
+                                  .count();
+            if (ms > 3.0) {
+                LOG_INFO(Service_FS, "slow read: {:.1f} ms, {} bytes at 0x{:x} of {} ({} bytes, {})",
+                         ms, length, offset, self.GetName(), self.backend->GetSize(),
+                         self.backend->AllowsCachedReads() ? "RomFS" : "other");
+            }
+        }
+    } slow_read{*this, offset, length};
+
     const FileSessionSlot* file = GetSessionData(ctx.Session());
 
     if (file->subfile && length > file->size) {

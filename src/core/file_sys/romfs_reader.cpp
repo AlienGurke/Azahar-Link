@@ -28,6 +28,18 @@ std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, 
 
     // Skip cache if the read is too big
     if (segments.size() == 1 && segments[0].second > cache_line_size) {
+        {
+            std::scoped_lock lock{big_mutex};
+            if (!big_file) {
+                big_file = file->OpenCopy();
+            }
+            if (big_file && big_file->IsOpen()) {
+                const std::size_t read = big_file->ReadAtBytes(buffer, length, offset);
+                if (read == length) {
+                    return read;
+                }
+            }
+        }
         length = file->ReadAtBytes(buffer, length, offset);
         LOG_TRACE(Service_FS, "RomFS Cache SKIP: offset={}, length={}", offset, length);
         return length;
