@@ -118,9 +118,10 @@ struct SMDH {
     std::array<char16_t, 0x80> GetLongTitle(Loader::SMDH::TitleLanguage language) const;
 
     /**
-     * Azahar Link: the title to show. The short title is often cut down ("Pokémon Blaue"); if
-     * the long one is the same name in full ("Pokémon\nBlaue Edition": it has all words of the
-     * short one, in order), that one on a single line, else the short title as it is.
+     * Azahar Link: the title to show. The short title is often cut down ("Pokémon Blaue",
+     * "Mario & Luigi: Paper…", "Pokémon SMD"); if the long one is the same name in full, that one
+     * on a single line, else the short title as it is. Every word of the short one has to be in
+     * the long one, in order: whole, its beginning, or the first letters of several words.
      */
     std::u16string GetDisplayTitle(Loader::SMDH::TitleLanguage language) const;
 

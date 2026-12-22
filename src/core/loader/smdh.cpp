@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string_view>
 #include <vector>
 #include "common/common_types.h"
 #include "common/settings.h"
@@ -61,50 +62,115 @@ std::array<char16_t, 0x80> SMDH::GetLongTitle(Loader::SMDH::TitleLanguage langua
 
 std::u16string SMDH::GetDisplayTitle(Loader::SMDH::TitleLanguage language) const {
     constexpr std::size_t MaxLength = 60;
+    // a word of a title, ready for comparing
+    struct Word {
+        std::u16string text; // small letters (A-Z), without TM/(R) and the marks at its end
+        bool caps = true;    // only A-Z ("SMD")
+        bool dash = false;   // a dash on its own
+        bool dots = false;   // ended with dots ("Paper...")
+        bool colon = false;
+        bool small = false; // begins with a-z
+    };
     const auto text = [](const auto& title) {
         return std::u16string{title.begin(), std::find(title.begin(), title.end(), u'\0')};
     };
-    const auto words = [](const std::u16string& s) {
-        std::vector<std::u16string> out;
-        bool in_word = false;
-        for (const char16_t c : s) {
-            if (c == u' ' || c == u'\n' || c == u'\r' || c == u'\t') {
-                in_word = false;
-                continue;
+    const auto split = [](const std::u16string& s, std::u16string& line) {
+        std::vector<Word> out;
+        std::size_t i = 0;
+        constexpr std::u16string_view Space = u" \n\r\t";
+        while ((i = s.find_first_not_of(Space, i)) != s.npos) {
+            const std::size_t end = std::min(s.find_first_of(Space, i), s.size());
+            line += (line.empty() ? u"" : u" ") + s.substr(i, end - i);
+            Word word;
+            word.small = s[i] >= u'a' && s[i] <= u'z';
+            for (; i < end; ++i) {
+                if (s[i] != 0x2122 && s[i] != 0x00AE) {
+                    word.text += s[i];
+                }
             }
-            if (!in_word) {
-                out.emplace_back();
-                in_word = true;
+            word.dash = word.text == u"-" || word.text == u"\u2013";
+            while (!word.text.empty()) {
+                const char16_t last = word.text.back();
+                if (last == u'.' || last == 0x2026) {
+                    word.dots = true;
+                } else if (last == u':') {
+                    word.colon = true;
+                } else if (last != u',') {
+                    break;
+                }
+                word.text.pop_back();
             }
-            out.back() += c;
+            for (char16_t& c : word.text) {
+                if (c >= u'A' && c <= u'Z') {
+                    c += 32;
+                } else {
+                    word.caps = false;
+                }
+            }
+            out.push_back(std::move(word));
         }
         return out;
     };
+    const auto is_and = [](const Word& word) {
+        for (const std::u16string_view a : {u"&", u"and", u"und", u"et", u"e", u"y"}) {
+            if (word.text == a) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     const std::u16string short_text = text(GetShortTitle(language));
-    const auto short_words = words(short_text);
-    const auto long_words = words(text(GetLongTitle(language)));
-    if (!Settings::values.full_game_names.GetValue() || short_words.empty() ||
-        long_words.size() <= short_words.size()) {
-        return short_text;
-    }
+    std::u16string short_line, long_line;
+    const std::vector<Word> a = split(short_text, short_line);
+    const std::vector<Word> b = split(text(GetLongTitle(language)), long_line);
+    const auto is_dash = [](const Word& word) { return word.dash; };
     // ("FBI - Open source title manager": homebrew, a description and not the name)
-    const std::u16string dash = u"-";
-    if (std::count(long_words.begin(), long_words.end(), dash) >
-        std::count(short_words.begin(), short_words.end(), dash)) {
+    if (!Settings::values.full_game_names.GetValue() || a.empty() || b.empty() ||
+        long_line.size() > MaxLength ||
+        std::count_if(b.begin(), b.end(), is_dash) > std::count_if(a.begin(), a.end(), is_dash)) {
         return short_text;
     }
-    std::size_t found = 0;
-    std::u16string joined;
-    for (const auto& word : long_words) {
-        if (found < short_words.size() && word == short_words[found]) {
-            ++found;
+    bool cut = false;
+    std::size_t j = 0;
+    for (const Word& x : a) {
+        if (x.dash) {
+            continue;
         }
-        if (!joined.empty()) {
-            joined += u' ';
+        if (x.text.empty()) {
+            cut = true;
+            continue;
         }
-        joined += word;
+        const std::size_t len = x.text.size();
+        std::size_t hit = 0;
+        for (; j < b.size() && hit == 0; j += std::max<std::size_t>(hit, 1)) {
+            const Word& y = b[j];
+            const bool begins = y.text.starts_with(x.text);
+            if (y.text == x.text || (is_and(x) && is_and(y))) {
+                hit = 1;
+            } else if (begins && (x.dots || (x.caps && len >= 3))) {
+                hit = 1;
+                cut = true;
+            } else if (x.caps && len >= 2 && len <= 5 && j + len <= b.size()) {
+                std::size_t k = 0;
+                while (k < len && !b[j + k].text.empty() && b[j + k].text[0] == x.text[k]) {
+                    ++k;
+                }
+                if (k == len) {
+                    hit = len;
+                    cut = true;
+                }
+            }
+            // ("Checkpoint: save manager": a description)
+            if (hit == 1 && y.colon && !x.colon && j + 1 < b.size() && b[j + 1].small) {
+                return short_text;
+            }
+        }
+        if (hit == 0) {
+            return short_text;
+        }
     }
-    return found == short_words.size() && joined.size() <= MaxLength ? joined : short_text;
+    return b.size() > a.size() || cut ? long_line : short_text;
 }
 
 std::vector<SMDH::GameRegion> SMDH::GetRegions() const {

@@ -9,6 +9,7 @@
 #include <vector>
 #include <QString>
 #include <discord_rpc.h>
+#include <fmt/format.h>
 #include "citra_qt/discord_icons.h"
 #include "citra_qt/discord_impl.h"
 #include "citra_qt/uisettings.h"
@@ -40,10 +41,8 @@ std::u16string IconKey(QString title) {
     return out;
 }
 
-// Azahar Link: the game's icon as on the HOME Menu. Discord can only show pictures from the
-// internet, so the one of the "Rich Presence U" project is used (made for this); empty if it
-// does not have the game.
-std::string IconUrl(const Core::System& system) {
+// the icon by the game's title (big pictures, but only the better known games)
+std::string IconUrlByTitle(const Core::System& system) {
     std::vector<u8> data;
     if (system.GetAppLoader().ReadIcon(data, true) != Loader::ResultStatus::Success ||
         !Loader::IsValidSMDH(data)) {
@@ -62,12 +61,33 @@ std::string IconUrl(const Core::System& system) {
         const auto it = std::find_if(GAME_ICONS.begin(), GAME_ICONS.end(),
                                      [&key](const auto& icon) { return icon.first == key; });
         if (!key.empty() && it != GAME_ICONS.end()) {
-            return std::string("https://raw.githubusercontent.com/ninstar/Rich-Presence-U-DB/main/"
-                               "titles/ctr/") +
-                   it->second;
+            return std::string(GAME_ICONS_URL) + it->second;
         }
     }
     return {};
+}
+
+// the icon by the title id: nearly every game of the eShop, Virtual Console too (48x48)
+std::string IconUrlByTitleId(const Core::System& system) {
+    u64 id = 0;
+    if (system.GetAppLoader().ReadProgramId(id) != Loader::ResultStatus::Success ||
+        (id >> 32) != 0x00040000 || (id & 0xFF) != 0) {
+        return {};
+    }
+    const u32 low = static_cast<u32>(id);
+    const auto it = std::lower_bound(TITLE_ICONS.begin(), TITLE_ICONS.end(), low);
+    if (it == TITLE_ICONS.end() || (*it & 0xFFFFFF00) != low) {
+        return {};
+    }
+    return fmt::format("{}{}/{:016X}/icon.jpg", TITLE_ICONS_URL, TITLE_ICON_FOLDERS[*it & 0xFF],
+                       id);
+}
+
+// Azahar Link: the game's icon as on the HOME Menu. Discord can only show pictures from the
+// internet, so public collections are used; empty if they do not have the game.
+std::string IconUrl(const Core::System& system) {
+    const std::string url = IconUrlByTitle(system);
+    return url.empty() ? IconUrlByTitleId(system) : url;
 }
 } // namespace
 

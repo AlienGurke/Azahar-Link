@@ -4233,8 +4233,8 @@ Ziehe Punkte, um ihre Position zu verändern, oder doppelklicke auf Zellen in de
         <translation>Cover des Spiels (von GameTDB)</translation>
     </message>
     <message>
-        <source>Icon of the game (from Rich Presence U)</source>
-        <translation>Symbol des Spiels (von Rich Presence U)</translation>
+        <source>Icon of the game (as on the HOME Menu)</source>
+        <translation>Symbol des Spiels (wie im HOME-Menü)</translation>
     </message>
     <message>
         <source>Azahar logo</source>
