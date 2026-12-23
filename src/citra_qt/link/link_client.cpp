@@ -660,6 +660,8 @@ std::string Text(const char* key) {
         {"status_charging", {"(charging)", "(lädt)"}},
         {"osd_battery", {"3DS battery: %1", "3DS-Akku: %1"}},
         {"osd_wifi", {"3DS WiFi: %1", "3DS-WLAN: %1"}},
+        {"osd_ff", {"Fast forward", "Vorspulen"}},
+        {"osd_ff_mute", {"Fast forward (no sound)", "Vorspulen (ohne Ton)"}},
         {"wifi0", {"very weak", "sehr schwach"}},
         {"wifi1", {"weak", "schwach"}},
         {"wifi2", {"good", "gut"}},
@@ -3107,6 +3109,27 @@ void Client::Worker(std::string host) {
     state = State::Disconnected;
 }
 
+// The number a picture carries is what the 3DS spaces the pictures by (1 = a 60th of a second).
+// With the turbo the game's frames go by faster than that: numbers by the game's frames said
+// "33 ms apart" for pictures that came every 17 ms, and the 3DS started its timing over with
+// every second one (log 23.12.: 1700 times a minute, melonDS and mGBA 60). So the numbers go by
+// the real time: divided by the speed.
+u64 Client::PacedFrame(u64 raw) {
+    const int64_t now = NowMs();
+    const int64_t d = static_cast<int64_t>(raw - paced_raw);
+    if (paced_raw == 0 || d < 0 || d > 600) {
+        paced = static_cast<double>(raw); // (the first one, or another game: it counts anew)
+    } else {
+        const double limit = Settings::GetFrameLimit(); // percent, 0: as fast as it can
+        paced += limit > 0 ? static_cast<double>(d) * 100.0 / limit
+                           : static_cast<double>(std::clamp<int64_t>(now - paced_ms, 0, 1000)) *
+                                 (268111856.0 / 4481136.0) / 1000.0;
+    }
+    paced_raw = raw;
+    paced_ms = now;
+    return static_cast<u64>(paced + 0.001);
+}
+
 void Client::VideoWorker() {
     std::vector<uint16_t> frame;
     u64 frame_seq = 0;
@@ -3120,6 +3143,7 @@ void Client::VideoWorker() {
             stats_skipped += frame_seq - prev_seq - 1; // came while the last one went out
         }
         if (got_frame) {
+            emu_frame = PacedFrame(emu_frame);
             h264_emu_frame = emu_frame;
             // our clock - the picture's time stamp (see LINK_ECHO_MAGIC)
             const uint32_t made = static_cast<uint32_t>(static_cast<double>(emu_frame) *

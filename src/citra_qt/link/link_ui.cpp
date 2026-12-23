@@ -1544,6 +1544,14 @@ void LinkUi::Console() {
             shown = 1;
         }
     }
+    // fast forward from the 3DS: always a line - switched on by a double tap it is easily
+    // forgotten (and its sound may be off)
+    if (const int ff = client.FastForward(); ff != 0 && running && st == State::Connected) {
+        lines.append(Q(ff == 2 ? "osd_ff_mute" : "osd_ff"));
+        if (!shown) {
+            shown = 1;
+        }
+    }
     if (status_shown) {
         if (status_battery) {
             QString bat = cs.battery >= 0 ? QStringLiteral("%1 %").arg(cs.battery) : QStringLiteral("?");

@@ -47,6 +47,10 @@ void DspInterface::EnableStretching(bool enable) {
     enable_time_stretching = enable;
 }
 
+void DspInterface::HoldOutput(bool hold) {
+    output_held = hold;
+}
+
 void DspInterface::OutputFrame(StereoFrame16 frame) {
     std::scoped_lock lock{csnd_mutex};
     MixCsnd(frame);
@@ -152,7 +156,9 @@ void DspInterface::OutputCallback(s16* buffer, std::size_t num_frames) {
     performing_time_stretching = enable_time_stretching.load();
 
     std::size_t frames_written = 0;
-    if (performing_time_stretching) {
+    if (output_held) {
+        // paused: the last sample is held (below), nothing is taken or stretched
+    } else if (performing_time_stretching) {
         const std::vector<s16> in{fifo.Pop()};
         const std::size_t num_in{in.size() / 2};
         frames_written = time_stretcher.Process(in.data(), num_in, buffer, num_frames);

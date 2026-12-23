@@ -88,6 +88,9 @@ public:
     void EndSystemFrame();
     void EndGameFrame();
 
+    /// The emulation was paused this long: does not count as slow
+    void AddPause(Clock::duration paused);
+
     Results GetAndResetStats(std::chrono::microseconds current_system_time_us);
 
     Results GetLastStats();
@@ -193,6 +196,9 @@ public:
     using Clock = std::chrono::high_resolution_clock;
 
     void DoFrameLimiting(std::chrono::microseconds current_system_time_us);
+
+    /// The emulation was paused this long: not a slow frame to catch up with
+    void AddPause(Clock::duration paused);
 
     bool IsFrameAdvancing() const;
     /**

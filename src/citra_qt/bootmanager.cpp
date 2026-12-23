@@ -141,8 +141,22 @@ void EmuThread::run() {
 
             was_active = false;
         } else {
-            std::unique_lock lock{running_mutex};
-            running_cv.wait(lock, [this] { return IsRunning() || exec_step || stop_run; });
+            // paused: the sound stands still, and the time does not count as slow emulation
+            const auto paused_at = Core::PerfStats::Clock::now();
+            const bool powered = system.IsPoweredOn(); // (not after an error that ended it)
+            if (powered) {
+                system.DSP().HoldOutput(true);
+            }
+            {
+                std::unique_lock lock{running_mutex};
+                running_cv.wait(lock, [this] { return IsRunning() || exec_step || stop_run; });
+            }
+            if (powered) {
+                system.DSP().HoldOutput(false);
+                const auto paused = Core::PerfStats::Clock::now() - paused_at;
+                system.perf_stats->AddPause(paused);
+                system.frame_limiter.AddPause(paused);
+            }
         }
     }
 

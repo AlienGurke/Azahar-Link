@@ -83,6 +83,11 @@ public:
     bool MenuPause() const {
         return menu_pause.load();
     }
+    /// fast forward from the 3DS: 0 off, 1 on, 2 on without sound
+    int FastForward() const {
+        const int w = turbo_want.load();
+        return (w & 1) == 0 ? 0 : (w & 2) != 0 ? 2 : 1;
+    }
     ConsoleState GetConsoleState();
 
     /// Name of the running game (empty = none), shown in the 3DS app.
@@ -574,6 +579,10 @@ private:
     /// own turbo hotkey)
     void WantLinkTurbo(bool on, bool mute);
     std::atomic<int> turbo_want{0}; // bit 0 on, bit 1 muted
+    u64 PacedFrame(u64 raw);        // (the picture thread only)
+    u64 paced_raw = 0;
+    double paced = 0;
+    int64_t paced_ms = 0;
     std::mutex turbo_mutex;
     bool link_turbo = false, turbo_was_on = false, turbo_muted = false;
     std::atomic<int> slider{0};           // the 3D slider of the 3DS, 0-255

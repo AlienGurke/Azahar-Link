@@ -104,6 +104,10 @@ public:
     Sink& GetSink();
     /// Enable/Disable audio stretching.
     void EnableStretching(bool enable);
+    /// While the emulation is paused: the output stands still and goes on where it was. (Left
+    /// running, the stretcher found no samples and slowed down to 5 %; after the pause the music
+    /// dragged for a second or two until it was back at full speed)
+    void HoldOutput(bool hold);
 
     /**
      * Adds one frame of CSND output. On hardware CSND and the DSP reach the codec chip on separate
@@ -125,6 +129,7 @@ private:
 
     Core::System& system;
 
+    std::atomic<bool> output_held = false;
     std::atomic<bool> enable_time_stretching = false;
     std::atomic<bool> performing_time_stretching = false;
     std::atomic<bool> flushing_time_stretcher = false;

@@ -116,6 +116,15 @@ void PerfStats::EndGameFrame() {
     PerfStats::game_frames_updated = true;
 }
 
+void PerfStats::AddPause(Clock::duration paused) {
+    std::scoped_lock lock{object_mutex};
+
+    // (the statistics may have been read and reset meanwhile)
+    reset_point = std::min(reset_point + paused, Clock::now());
+    previous_frame_end += paused;
+    frame_begin += paused;
+}
+
 double PerfStats::GetMeanFrametime() const {
     std::scoped_lock lock{object_mutex};
 
@@ -281,6 +290,10 @@ void FrameLimiter::DoFrameLimiting(microseconds current_system_time_us) {
 
     previous_system_time_us = current_system_time_us;
     previous_walltime = now;
+}
+
+void FrameLimiter::AddPause(Clock::duration paused) {
+    previous_walltime += paused;
 }
 
 bool FrameLimiter::IsFrameAdvancing() const {
