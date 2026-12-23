@@ -238,8 +238,17 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
                                    static_cast<uint32_t>(tid & 0xFFFFFFFF),
                                    static_cast<uint32_t>(tid >> 32), 0, 0};
         uint16_t status = 0;
-        std::scoped_lock arc_lock{Get().arc_session};
-        const bool sent = Get().ArcSimple(LINK_CMD_SECUREDEL, ar, "", status);
+        bool sent = false;
+        {
+            // (never waits here, and never held while a box below is open: a save may be on its
+            // way to the 3DS, and its end is waited for in this thread)
+            std::unique_lock<std::mutex> arc_lock(Get().arc_session, std::try_to_lock);
+            if (!arc_lock.owns_lock()) {
+                QMessageBox::information(window, Q("write_title"), Q("repair_busy"));
+                return;
+            }
+            sent = Get().ArcSimple(LINK_CMD_SECUREDEL, ar, "", status);
+        }
         Log(fmt::format("repair: secure value of {:016X}: {} (3DS code 0x{:08X})", tid,
                         sent ? status : 999, Get().LastArcResult()));
         if (sent && status == LINK_OK) {

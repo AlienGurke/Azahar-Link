@@ -875,6 +875,8 @@ std::string Text(const char* key) {
                         "löschen?\n\nDas hilft, wenn das Spiel auf dem 3DS einen von Azahar "
                         "zurückgeschriebenen Spielstand als defekt meldet. Der Spielstand selbst "
                         "wird nicht verändert."}},
+        {"repair_busy", {"The 3DS is just reading or writing a save. Try again in a moment.",
+                         "Auf dem 3DS wird gerade ein Spielstand gelesen oder geschrieben. Gleich noch einmal versuchen."}},
         {"repair_none", {"No game yet: load a save from the 3DS first.",
                          "Noch kein Spiel: zuerst einen Spielstand vom 3DS laden."}},
         {"repair_done", {"Done - start the game on the 3DS", "Erledigt - jetzt das Spiel auf dem 3DS starten"}},
@@ -2792,7 +2794,10 @@ void Client::Worker(std::string host) {
                     if (option_miis) {
                         SyncMiis(false);
                     }
-                    if (option_system_data) {
+                    // (a save that waits goes first; the system data then with the next connect)
+                    arc_lock.unlock();
+                    std::this_thread::yield();
+                    if (option_system_data && arc_lock.try_lock()) {
                         // system data Azahar lacks (Mii graphics, fonts...): once, quietly
                         // if all is there
                         std::string sys_message;
