@@ -694,6 +694,8 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
 
     // --- 1. the 3DS must still have exactly what was loaded ---
     progress(Text("write_checking"));
+    // (nothing else may open an archive on the 3DS until this is done)
+    std::scoped_lock arc_lock{client.arc_session};
     const LinkArchiveReq save_ar = {LINK_ARCHIVE_USER_SAVEDATA, media, low, high, 0, 0};
     const LinkArchiveReq ext_ar = {LINK_ARCHIVE_EXTDATA, LINK_MEDIA_SD, ext_id, 0, 0, 0};
     std::string error;
@@ -1445,6 +1447,7 @@ std::string RestoreBackup(u64 program_id, u64 extdata_id, const SaveBackup& back
 
 std::string CopyConsoleDataFrom3DS() {
     Client& client = Get();
+    std::scoped_lock arc_lock{client.arc_session};
     std::string report;
     const auto line = [&report](const std::string& l) {
         report += l + "\n";

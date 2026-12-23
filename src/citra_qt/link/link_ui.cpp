@@ -238,6 +238,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
                                    static_cast<uint32_t>(tid & 0xFFFFFFFF),
                                    static_cast<uint32_t>(tid >> 32), 0, 0};
         uint16_t status = 0;
+        std::scoped_lock arc_lock{Get().arc_session};
         const bool sent = Get().ArcSimple(LINK_CMD_SECUREDEL, ar, "", status);
         Log(fmt::format("repair: secure value of {:016X}: {} (3DS code 0x{:08X})", tid,
                         sent ? status : 999, Get().LastArcResult()));

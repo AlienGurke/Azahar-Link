@@ -2781,7 +2781,13 @@ void Client::Worker(std::string host) {
                         options_dirty = true;
                     }
                 }
-                if (connect_extras && !library_dirty) {
+                // (never while a save is written: its archive would be closed under it - then with
+                // one of the next rounds)
+                std::unique_lock<std::mutex> arc_lock(arc_session, std::defer_lock);
+                if ((connect_extras || mii_sync_wanted) && !library_dirty) {
+                    (void)arc_lock.try_lock();
+                }
+                if (connect_extras && arc_lock.owns_lock()) {
                     connect_extras = false;
                     if (option_miis) {
                         SyncMiis(false);
@@ -2796,8 +2802,11 @@ void Client::Worker(std::string host) {
                         }
                     }
                 }
-                if (mii_sync_wanted.exchange(false)) {
+                if (arc_lock.owns_lock() && mii_sync_wanted.exchange(false)) {
                     SyncMiis(true);
+                }
+                if (arc_lock.owns_lock()) {
+                    arc_lock.unlock();
                 }
                 if (!playing_unsupported) {
                     const uint64_t tid = Activity::PlayingTid();

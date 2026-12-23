@@ -208,6 +208,10 @@ public:
         uint64_t size = 0;
         uint64_t hash = 0; // with_hash: FNV-1a 64 of the file
     };
+    /// The 3DS keeps one archive open at a time: opening another one throws a save away that is
+    /// written but not committed yet. Held for a whole write, and by everything else that opens
+    /// archives beside it (Miis, system data).
+    std::mutex arc_session;
     /// with_hash: also the hash of every file (the 3DS reads them for it); an older app
     /// answers BADCMD then.
     bool ArcList(const LinkArchiveReq& archive, const std::string& dir,
