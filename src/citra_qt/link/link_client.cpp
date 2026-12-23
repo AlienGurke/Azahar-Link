@@ -1502,6 +1502,9 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
         // (while the 3DS copies a game to another emulator, it answers late and sends no buttons)
         slow_request = wait > 4000;
         const bool answered = RecvAll(s, &r, sizeof(r), wait, &tcp_abort);
+        if (answered) {
+            last_reply_ms = NowMs(); // (before the 3 s count again)
+        }
         slow_request = false;
         ok = answered && r.magic == LINK_MAGIC && r.seq == h.seq && r.cmd == (cmd | LINK_RESP) &&
              r.len <= LINK_MAX_PAYLOAD;
@@ -2555,6 +2558,7 @@ void Client::Worker(std::string host) {
             nack_3ds = c.h264_supported && (vc & LINK_VIDCAP_NACK) != 0;
             top_wanted = false;
             bottom_off = false;
+            menu_pause = false;
             slider = 0;
             if (have_caps && caps.size() >= 8) {
                 uint32_t tos;

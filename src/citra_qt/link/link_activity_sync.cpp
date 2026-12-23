@@ -466,15 +466,38 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 const bool moved_on =
                     lp == l.end() || (rp != r.end() && lp->second != rp->second);
                 down = ToCopy(r, l, moved_on);
-                if (lp != l.end() && (rp == r.end() || rp->second < lp->second)) {
-                    // the 3DS began anew (new SD card, folder gone): its log goes back 73,000
-                    // entries at most, this PC's copy further - never replaced by a shorter one
+                bool other = lp != l.end() && (rp == r.end() || rp->second < lp->second);
+                if (!other && lp != l.end() && lp->second > 16 && rp->second > lp->second) {
+                    // longer: the same one, gone on? (its end as it was here, before what is new)
+                    std::vector<uint8_t> old;
+                    uint16_t st = 0;
+                    const uint64_t check = std::min<uint64_t>(384, lp->second - 16);
+                    if (ReadLocal(P(c.root) / P(f) / P("playhistory.bin"), old) &&
+                        old.size() == lp->second) {
+                        const Io res =
+                            ReadTail(t, std::string(kRemoteRoot) + "/" + f + "/playhistory.bin",
+                                     lp->second - check, lp->second, data, st);
+                        if (res != Io::Ok) {
+                            fail("reading", f + "/playhistory.bin", res, st);
+                            if (n.lost) {
+                                return;
+                            }
+                            continue; // (next time)
+                        }
+                        other = data.size() != check ||
+                                !std::equal(data.begin(), data.end(), old.end() - check);
+                    }
+                }
+                if (other) {
+                    // the 3DS began anew (new SD card, folder gone): this PC's copy goes back
+                    // further - never replaced by that one, nor what belongs to its entries
                     static bool told = false; // (every exchange comes here)
                     if (!told) {
                         told = true;
-                        log.push_back("play time: the 3DS's play history is shorter than the copy "
-                                      "here - the copy stays");
+                        log.push_back("play time: the 3DS's play history is another one than the "
+                                      "copy here - the copy stays");
                     }
+                    down = ToCopy(r, l, false);
                     down.erase(std::remove_if(down.begin(), down.end(),
                                               [](const std::string& name) {
                                                   return name == "playhistory.bin" ||
@@ -565,16 +588,12 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                         n.lost = true;
                         return;
                     }
-                    if (res == Io::Ok &&
-                        (data.size() < check ||
-                         !std::equal(data.begin(), data.begin() + check, old.end() - check))) {
-                        static bool told_other = false;
-                        if (!told_other) {
-                            told_other = true;
-                            log.push_back("play time: the 3DS's play history is another one than "
-                                          "the copy here - the copy stays");
+                    if (res != Io::Ok || data.size() < check ||
+                        !std::equal(data.begin(), data.begin() + check, old.end() - check)) {
+                        if (res != Io::Ok) {
+                            fail("reading", rpath, res, st);
                         }
-                        continue;
+                        continue; // (next time)
                     }
                     if (res == Io::Ok) {
                         old.insert(old.end(), data.begin() + check, data.end());

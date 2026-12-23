@@ -739,7 +739,8 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         }
     }
     // Extdata has no commit: a write cut off in the middle leaves a mix. If only files differ
-    // that this PC was writing then, it is ours, and is written over again.
+    // that this PC was writing then, and each of them is the old one or the one sent, it is
+    // ours, and is written over again. (Anything else may have come from playing on the 3DS.)
     bool our_mix = false;
     if (Tree sent;
         has_ext && !SameListing(now_ext, ListingOf(base_ext)) && LoadFolder(sent_ext, sent)) {
@@ -753,7 +754,8 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         our_mix = true;
         for (const Listing* l : {&before, static_cast<const Listing*>(&now_ext)}) {
             for (const auto& [path, info] : l->files) {
-                if (of(now_ext, path) != of(before, path) && of(before, path) == of(wanted, path)) {
+                const auto now = of(now_ext, path);
+                if (now != of(before, path) && now != of(wanted, path)) {
                     our_mix = false;
                 }
             }
@@ -1184,6 +1186,11 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
                 }
             }
         }
+        {
+            std::error_code gone;
+            fs::remove_all(cache / "save.sent", gone);
+            fs::remove_all(cache / "extdata.sent", gone);
+        }
         WriteCacheInfo(cache, save_media, ext_cached);
         result.outcome = SaveImportResult::Outcome::Imported;
         result.message = Text("save_same");
@@ -1293,6 +1300,11 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
                 fs::remove_all(tmp, ec);
                 fs::remove_all(dst, ec); // never keep a cache that may not match
             }
+        }
+        {
+            std::error_code gone;
+            fs::remove_all(cache / "save.sent", gone);
+            fs::remove_all(cache / "extdata.sent", gone);
         }
         WriteCacheInfo(cache, save_media, ext_found > 0);
     };

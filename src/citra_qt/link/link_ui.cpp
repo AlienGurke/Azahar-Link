@@ -1589,7 +1589,8 @@ void LinkUi::LiveWrite() {
             // the game saved while it was read: again once it is quiet (nothing written)
             live_changed_at = QDateTime::currentMSecsSinceEpoch();
         } else if (r.outcome == SaveExportResult::Outcome::Failed &&
-                   (Get().GetState() != State::Connected ||
+                   (r.message.find(Text("save_conn_lost")) != std::string::npos ||
+                    Get().GetState() != State::Connected ||
                     Get().ConnectionCount() != live_connection)) {
             // the connection broke meanwhile (the 3DS was closed, the WiFi): again once it is back
             live_changed_at = QDateTime::currentMSecsSinceEpoch();
