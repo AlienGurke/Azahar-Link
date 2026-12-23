@@ -2562,6 +2562,7 @@ void Client::Worker(std::string host) {
             top_wanted = false;
             bottom_off = false;
             menu_pause = false;
+            state_known = false;
             slider = 0;
             if (have_caps && caps.size() >= 8) {
                 uint32_t tos;
@@ -2829,6 +2830,7 @@ void Client::Worker(std::string host) {
                         lid_closed = closed_now;
                         capture_dirty = true; // the connection thread updates the capture
                     }
+                    state_known = true;
 
                     {
                         // the 3DS sends at least every 50 ms: longer gaps mean its packets get

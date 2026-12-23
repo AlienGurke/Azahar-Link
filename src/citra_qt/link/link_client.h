@@ -83,6 +83,10 @@ public:
     bool MenuPause() const {
         return menu_pause.load();
     }
+    /// The 3DS has told its state (lid, menu) since this connection began.
+    bool StateKnown() const {
+        return state_known.load();
+    }
     /// fast forward from the 3DS: 0 off, 1 on, 2 on without sound
     int FastForward() const {
         const int w = turbo_want.load();
@@ -570,6 +574,7 @@ private:
     std::atomic<bool> lid_closed{false};  // closed: nobody sees the picture
     std::atomic<bool> idle{false};        // melonDS is the active emulator on the 3DS
     std::atomic<bool> top_wanted{false};  // the 3DS shows the top screen now (LINK_INPUT_TOP)
+    std::atomic<bool> state_known{false}; // a packet came since the connection began
     std::atomic<bool> menu_pause{false};  // LINK_INPUT_MENU
     std::atomic<bool> bottom_off{false};  // ... and not the bottom one (LINK_INPUT_NOBOTTOM)
     // ZL + ZR on the 3DS: Azahar's turbo while held (LINK_INPUT_FASTFWD); what it changed, so it

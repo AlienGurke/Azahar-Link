@@ -229,6 +229,10 @@ double PerfStats::GetStableFrameTimeScale() const {
 }
 
 void FrameLimiter::WaitForFrameAdvance() {
+    const auto paused_at = Clock::now();
+    if (pause_callback) {
+        pause_callback(true, {});
+    }
     if (wait_callback) {
         // Let the callback wait in short steps, checking for the frame advance in between
         constexpr auto check_interval = std::chrono::milliseconds(2);
@@ -238,6 +242,16 @@ void FrameLimiter::WaitForFrameAdvance() {
     }
     frame_advance_event.Wait();
     frame_advance_event.Reset();
+    // the time does not count as slow emulation
+    const auto paused = Clock::now() - paused_at;
+    AddPause(paused);
+    if (pause_callback) {
+        pause_callback(false, paused);
+    }
+}
+
+void FrameLimiter::SetPauseCallback(PauseCallback callback) {
+    pause_callback = std::move(callback);
 }
 
 void FrameLimiter::SetWaitCallback(WaitCallback callback) {

@@ -1441,14 +1441,21 @@ void LinkUi::Console() {
     // the 3DS Link menu is open and the 3DS says: pause the game meanwhile (no message)
     {
         const bool want = st == State::Connected && client.MenuPause();
-        if (want && !paused_by_menu && running && !paused) {
-            pause();
+        if (want && !paused_by_menu && running && (!paused || paused_by_loss || paused_by_lid)) {
+            // (also when it is paused already since the 3DS was away: closing the menu then
+            // continues the game)
+            if (!paused) {
+                pause();
+            }
             paused_by_menu = true;
         } else if (!want && paused_by_menu) {
             paused_by_menu = false;
-            if (st == State::Connecting && pause_on_loss) {
+            if (st != State::Connected && pause_on_loss) {
                 paused_by_loss = true; // gone while in the menu: stays paused like a loss
-            } else if (!paused_by_lid && !paused_by_loss && running && paused) {
+            } else if (st == State::Connected) {
+                paused_by_loss = false; // the menu was closed on the 3DS: back in the game
+            }
+            if (!paused_by_lid && !paused_by_loss && running && paused) {
                 resume();
             }
         }
@@ -1460,7 +1467,7 @@ void LinkUi::Console() {
     // back in the game on the 3DS: continue
     if (client.TakeResumeRequest() && paused_by_loss) {
         paused_by_loss = false;
-        if (running && paused) {
+        if (running && paused && !paused_by_menu && !paused_by_lid) {
             resume();
             if (NoteShown(Note::Pause)) {
                 ShowNote(Q("pause_resumed"));
@@ -1468,18 +1475,24 @@ void LinkUi::Console() {
         }
     }
     // closed: pause (setting) - the 3DS says so before it goes to sleep
-    if (pause_on_lid && cs.lid_closed && st != State::Disconnected && running && !paused &&
-        !paused_by_lid) {
-        pause();
+    if (pause_on_lid && cs.lid_closed && st != State::Disconnected && running && !paused_by_lid &&
+        (!paused || paused_by_menu || paused_by_loss)) {
+        // (closed with the 3DS Link menu open: paused already, but closed all the same - black)
+        lid_only = !paused && !paused_by_menu;
+        if (!paused) {
+            pause();
+        }
         paused_by_lid = true;
         if (NoteShown(Note::Pause)) {
             ShowNote(Q("pause_lid"));
         }
     }
-    if (paused_by_lid && !cs.lid_closed && st == State::Connected) {
+    if (paused_by_lid && !cs.lid_closed && st == State::Connected && client.StateKnown()) {
         paused_by_lid = false;
-        paused_by_loss = false;
-        if (running && paused) {
+        if (lid_only) {
+            paused_by_loss = false; // (from the menu: until the 3DS is back in the game)
+        }
+        if (running && paused && !paused_by_menu && !paused_by_loss) {
             resume();
             if (NoteShown(Note::Pause)) {
                 ShowNote(Q("pause_resumed"));

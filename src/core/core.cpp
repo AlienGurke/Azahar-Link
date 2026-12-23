@@ -87,6 +87,15 @@ System::System() : movie{*this}, cheat_engine{*this} {
     frame_limiter.SetWaitCallback([this](std::chrono::steady_clock::time_point deadline) {
         ProcessPendingWorkUntil(deadline);
     });
+    // While paused the sound stands still, and the time does not count as slow emulation
+    frame_limiter.SetPauseCallback([this](bool begins, FrameLimiter::Clock::duration paused) {
+        if (dsp_core) {
+            dsp_core->HoldOutput(begins);
+        }
+        if (!begins && perf_stats) {
+            perf_stats->AddPause(paused);
+        }
+    });
 }
 
 System::~System() = default;
