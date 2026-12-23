@@ -242,8 +242,8 @@ bool Convert(QFile& f) {
     if (f.read(reinterpret_cast<char*>(&size), 4) != 4 || size == kEntrySize) {
         return true;
     }
-    if (size < 24) {
-        return false;
+    if (size != 24) {
+        return false; // (damaged or newer: left alone)
     }
     f.seek(16);
     const QByteArray old = f.readAll();

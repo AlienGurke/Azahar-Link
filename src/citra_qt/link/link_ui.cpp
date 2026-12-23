@@ -9,25 +9,26 @@
 #include <chrono>
 #include <cstring>
 
-#include <QApplication>
 #include <QAction>
 #include <QActionGroup>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEventLoop>
-#include <QMessageBox>
-#include <QProgressDialog>
-#include <QPushButton>
-#include <QCoreApplication>
-#include <QUrl>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTimer>
+#include <QUrl>
 
 #include <set>
 #include <QFileInfo>
@@ -219,47 +220,6 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     connect_action = add_action(menu, "connect");
     disconnect_action = add_action(menu, "disconnect");
     menu->addSeparator();
-    QAction* mii_action = add_action(menu, "miisync");
-    connect(mii_action, &QAction::triggered, this, [] { Get().RequestMiiSync(); });
-    QAction* repair_action = add_action(menu, "repair");
-    connect(repair_action, &QAction::triggered, this, [this] {
-        const u64 tid = settings->value(QStringLiteral("last_title"), 0).toULongLong();
-        if (tid == 0) {
-            QMessageBox::information(window, Q("write_title"), Q("repair_none"));
-            return;
-        }
-        const QString name = QStringLiteral("%1").arg(tid, 16, 16, QLatin1Char('0')).toUpper();
-        if (QMessageBox::question(window, Q("write_title"),
-                                  Q("repair_ask").replace(QStringLiteral("%1"), name)) !=
-            QMessageBox::Yes) {
-            return;
-        }
-        const LinkArchiveReq ar = {LINK_ARCHIVE_USER_SAVEDATA, LINK_MEDIA_SD,
-                                   static_cast<uint32_t>(tid & 0xFFFFFFFF),
-                                   static_cast<uint32_t>(tid >> 32), 0, 0};
-        uint16_t status = 0;
-        bool sent = false;
-        {
-            // (never waits here, and never held while a box below is open: a save may be on its
-            // way to the 3DS, and its end is waited for in this thread)
-            std::unique_lock<std::mutex> arc_lock(Get().arc_session, std::try_to_lock);
-            if (!arc_lock.owns_lock()) {
-                QMessageBox::information(window, Q("write_title"), Q("repair_busy"));
-                return;
-            }
-            sent = Get().ArcSimple(LINK_CMD_SECUREDEL, ar, "", status);
-        }
-        Log(fmt::format("repair: secure value of {:016X}: {} (3DS code 0x{:08X})", tid,
-                        sent ? status : 999, Get().LastArcResult()));
-        if (sent && status == LINK_OK) {
-            QMessageBox::information(window, Q("write_title"), Q("repair_done"));
-        } else {
-            QMessageBox::warning(window, Q("write_title"),
-                                 Q("repair_failed")
-                                     .replace(QStringLiteral("%1"),
-                                              QString::number(sent ? status : 999)));
-        }
-    });
     {
         // the folders (as in melonDS-Link)
         QMenu* folders = add_menu(menu, "folders");
@@ -342,6 +302,10 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     // taken from the 3DS on every connect
     add_check(take_menu, "opt_clock", "clock", [this](bool on) { ApplyClockOption(on); });
     add_check(take_menu, "opt_miis", "miis", [](bool on) { Get().option_miis = on; });
+    QAction* mii_action = add_action(take_menu, "miisync");
+    connect(mii_action, &QAction::triggered, this, [] { Get().RequestMiiSync(); });
+    connect(take_menu, &QMenu::aboutToShow, this,
+            [mii_action] { mii_action->setEnabled(Get().GetState() == State::Connected); });
     add_check(take_menu, "opt_sys", "systemdata", [](bool on) { Get().option_system_data = on; });
     // by hand: the console's own data and its settings (as Azahar's "Set Up System Files")
     take_menu->addSeparator();
@@ -510,6 +474,49 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
     add_check(save_menu, "opt_write", "write_back", [](bool on) { write_back = on; });
     add_check(save_menu, "opt_write_live", "write_live", [](bool on) { write_live = on; });
     add_check(save_menu, "opt_write_ask", "write_ask", [](bool on) { write_ask = on; });
+    save_menu->addSeparator();
+    QAction* repair_action = add_action(save_menu, "repair");
+    connect(repair_action, &QAction::triggered, this, [this] {
+        const u64 tid = settings->value(QStringLiteral("last_title"), 0).toULongLong();
+        if (tid == 0) {
+            QMessageBox::information(window, Q("write_title"), Q("repair_none"));
+            return;
+        }
+        const QString name = QStringLiteral("%1").arg(tid, 16, 16, QLatin1Char('0')).toUpper();
+        if (QMessageBox::question(window, Q("write_title"),
+                                  Q("repair_ask").replace(QStringLiteral("%1"), name)) !=
+            QMessageBox::Yes) {
+            return;
+        }
+        const LinkArchiveReq ar = {LINK_ARCHIVE_USER_SAVEDATA,
+                                   LINK_MEDIA_SD,
+                                   static_cast<uint32_t>(tid & 0xFFFFFFFF),
+                                   static_cast<uint32_t>(tid >> 32),
+                                   0,
+                                   0};
+        uint16_t status = 0;
+        bool sent = false;
+        {
+            // (never waits here, and never held while a box below is open: a save may be on its
+            // way to the 3DS, and its end is waited for in this thread)
+            std::unique_lock<std::mutex> arc_lock(Get().arc_session, std::try_to_lock);
+            if (!arc_lock.owns_lock()) {
+                QMessageBox::information(window, Q("write_title"), Q("repair_busy"));
+                return;
+            }
+            sent = Get().ArcSimple(LINK_CMD_SECUREDEL, ar, "", status);
+        }
+        Log(fmt::format("repair: secure value of {:016X}: {} (3DS code 0x{:08X})", tid,
+                        sent ? status : 999, Get().LastArcResult()));
+        if (sent && status == LINK_OK) {
+            QMessageBox::information(window, Q("write_title"), Q("repair_done"));
+        } else {
+            QMessageBox::warning(
+                window, Q("write_title"),
+                Q("repair_failed")
+                    .replace(QStringLiteral("%1"), QString::number(sent ? status : 999)));
+        }
+    });
     save_menu->addSeparator();
     {
         // backups: how many of the newest, and for how many days played the first one
@@ -707,7 +714,20 @@ u64 LinkUi::loaded_extdata_id = 0;
 // a game starts or ends (both can wait in their own event loop and show questions): requests
 // from the 3DS wait meanwhile - a second start or a restore must not run inside it
 static int g_boot_or_end_active = 0;
+
 namespace {
+// without a Cancel button, but Esc still closed it - with the work going on behind it
+class BusyDialog : public QProgressDialog {
+public:
+    using QProgressDialog::QProgressDialog;
+    void reject() override {}
+
+protected:
+    void closeEvent(QCloseEvent* event) override {
+        event->ignore();
+    }
+};
+
 struct BootOrEndGuard {
     BootOrEndGuard() {
         ++g_boot_or_end_active;
@@ -761,7 +781,7 @@ void LinkUi::AfterShutdown(QWidget* parent) {
         return;
     }
 
-    QProgressDialog progress(Q("write_checking"), QString(), 0, 0, parent);
+    BusyDialog progress(Q("write_checking"), QString(), 0, 0, parent);
     progress.setWindowTitle(Q("write_title"));
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
@@ -799,7 +819,7 @@ void LinkUi::AfterShutdown(QWidget* parent) {
     loop.exec();
     worker.join();
     QCoreApplication::processEvents();
-    progress.close();
+    progress.hide(); // (close() is refused, see BusyDialog)
 
     const QString message = QString::fromStdString(result.message);
     switch (result.outcome) {
@@ -854,6 +874,9 @@ static int PcUpdateVersion(u64 update_tid, const std::string& game_path, bool& e
 }
 
 bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
+    if (g_boot_or_end_active > 0) {
+        return false; // (another start, or a save on its way to the 3DS, is not finished)
+    }
     BootOrEndGuard guard;
     if (instance && instance->restoring) {
         // a backup is being put back (asked for on the 3DS): the game would take its save in
@@ -926,7 +949,7 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
         }
     }
 
-    QProgressDialog progress(Q("save_reading"), QString(), 0, 0, parent);
+    BusyDialog progress(Q("save_reading"), QString(), 0, 0, parent);
     progress.setWindowTitle(Q("save_progress_title"));
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
@@ -988,7 +1011,7 @@ bool LinkUi::BeforeBoot(QWidget* parent, const QString& filename) {
     loop.exec();
     worker.join();
     QCoreApplication::processEvents(); // drop the last label updates before closing
-    progress.close();
+    progress.hide();                   // (close() is refused, see BusyDialog)
 
     QString message = QString::fromStdString(result.message);
     if (result.outcome == SaveImportResult::Outcome::KeptPC) {
@@ -1565,6 +1588,11 @@ void LinkUi::LiveWrite() {
         } else if (r.outcome == SaveExportResult::Outcome::Changing) {
             // the game saved while it was read: again once it is quiet (nothing written)
             live_changed_at = QDateTime::currentMSecsSinceEpoch();
+        } else if (r.outcome == SaveExportResult::Outcome::Failed &&
+                   (Get().GetState() != State::Connected ||
+                    Get().ConnectionCount() != live_connection)) {
+            // the connection broke meanwhile (the 3DS was closed, the WiFi): again once it is back
+            live_changed_at = QDateTime::currentMSecsSinceEpoch();
         } else if (r.outcome == SaveExportResult::Outcome::Protected) {
             live_ok = false; // never for this game (said once)
             queued.append(QString::fromStdString(r.message));
@@ -1595,6 +1623,7 @@ void LinkUi::LiveWrite() {
     live_changed_at = 0;
     live_last_write = now;
     live_busy = true;
+    live_connection = Get().ConnectionCount();
     const u64 pid = loaded_program_id, ext = loaded_extdata_id;
     const bool backup = !live_wrote; // the first write of a session keeps the 3DS state
     live_thread = std::thread([this, pid, ext, backup] {

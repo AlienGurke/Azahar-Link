@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <system_error>
 #include <thread>
 #include <tuple>
@@ -122,7 +123,7 @@ int ReadTree(Client& client, const LinkArchiveReq& archive, Tree& tree, std::str
         for (const auto& e : entries) {
             const std::string path = (dir == "/" ? "" : dir) + "/" + e.name;
             if (e.name.empty() || e.name == "." || e.name == ".." ||
-                e.name.find_first_of("/\\") != std::string::npos) {
+                e.name.find_first_of("/\\:") != std::string::npos) {
                 error = fmt::format("{} ({})", Text("save_bad_name"), path);
                 return -1;
             }
@@ -517,6 +518,10 @@ bool WriteDifferences(Client& client, const LinkArchiveReq& archive, const Tree&
                       const std::string& what) {
     uint16_t status = 0;
     const auto failed = [&](const std::string& path) {
+        if (status == LINK_OK) {
+            error = Text("save_conn_lost"); // (no answer at all)
+            return false;
+        }
         error = fmt::format("{} ({}: {}, 0x{:08X})", Text("save_write_3ds_failed"), path, status,
                             client.LastArcResult());
         return false;
@@ -684,7 +689,7 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         result.message = Text("write_changing");
         return result;
     }
-    const bool save_changed = !SameListing(ListingOf(pc_save), ListingOf(base_save));
+    bool save_changed = !SameListing(ListingOf(pc_save), ListingOf(base_save));
     const bool ext_changed = has_ext && !SameListing(ListingOf(pc_ext), ListingOf(base_ext));
     if (!save_changed && !ext_changed) {
         result.outcome = SaveExportResult::Outcome::NothingToDo;
@@ -699,14 +704,66 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
     const LinkArchiveReq save_ar = {LINK_ARCHIVE_USER_SAVEDATA, media, low, high, 0, 0};
     const LinkArchiveReq ext_ar = {LINK_ARCHIVE_EXTDATA, LINK_MEDIA_SD, ext_id, 0, 0, 0};
     std::string error;
+    {
+        // what an interrupted write may have left open there: thrown away, not listed below
+        uint16_t st = 0;
+        LinkArchiveReq discard = save_ar;
+        discard.offset = 1;
+        (void)client.ArcSimple(LINK_CMD_ARCCOMMIT, discard, "", st);
+    }
     Listing now_save, now_ext;
     if (!List3DS(client, save_ar, now_save, error) ||
         (has_ext && !List3DS(client, ext_ar, now_ext, error))) {
         result.message = error;
         return result;
     }
+    // The last write arrived, but the connection broke before the 3DS could say so: it has
+    // exactly what was sent then. That is no change made on the 3DS.
+    const fs::path sent_save = cache / "save.sent";
+    const fs::path sent_ext = cache / "extdata.sent";
+    if (Tree sent; !SameListing(now_save, ListingOf(base_save)) && LoadFolder(sent_save, sent) &&
+                   SameListing(now_save, ListingOf(sent))) {
+        Log("write: the last write did arrive on the 3DS (only its answer was lost)");
+        std::error_code ec;
+        fs::path tmp = cache / "save.new";
+        fs::remove_all(tmp, ec);
+        if (WriteTree(sent, tmp) && SwapIn(tmp, cache / "save")) {
+            fs::remove_all(sent_save, ec);
+        }
+        base_save = std::move(sent);
+        save_changed = !SameListing(ListingOf(pc_save), ListingOf(base_save));
+        if (!save_changed && !ext_changed) {
+            result.outcome = SaveExportResult::Outcome::NothingToDo;
+            result.message = Text("write_nothing");
+            return result;
+        }
+    }
+    // Extdata has no commit: a write cut off in the middle leaves a mix. If only files differ
+    // that this PC was writing then, it is ours, and is written over again.
+    bool our_mix = false;
+    if (Tree sent;
+        has_ext && !SameListing(now_ext, ListingOf(base_ext)) && LoadFolder(sent_ext, sent)) {
+        const Listing before = ListingOf(base_ext), wanted = ListingOf(sent);
+        const auto of = [](const Listing& l, const std::string& path) {
+            const auto it = l.files.find(path);
+            return it == l.files.end() ? std::optional<std::pair<uint64_t, uint64_t>>{}
+                                       : std::make_optional<std::pair<uint64_t, uint64_t>>(
+                                             it->second.first, it->second.second);
+        };
+        our_mix = true;
+        for (const Listing* l : {&before, static_cast<const Listing*>(&now_ext)}) {
+            for (const auto& [path, info] : l->files) {
+                if (of(now_ext, path) != of(before, path) && of(before, path) == of(wanted, path)) {
+                    our_mix = false;
+                }
+            }
+        }
+        if (our_mix) {
+            Log("write: the extdata on the 3DS is from a write that was cut off - written again");
+        }
+    }
     if (!SameListing(now_save, ListingOf(base_save)) ||
-        (has_ext && !SameListing(now_ext, ListingOf(base_ext)))) {
+        (has_ext && !our_mix && !SameListing(now_ext, ListingOf(base_ext)))) {
         result.outcome = SaveExportResult::Outcome::Conflict;
         result.message = Text("write_conflict");
         return result;
@@ -757,6 +814,14 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
             result.message = error.empty() ? Text("write_verify_failed") : error;
             return result;
         }
+        {
+            // (in case its answer gets lost, see above)
+            std::error_code ec;
+            fs::remove_all(sent_save, ec);
+            if (!WriteTree(pc_save, sent_save)) {
+                fs::remove_all(sent_save, ec);
+            }
+        }
         if (!client.ArcSimple(LINK_CMD_ARCCOMMIT, save_ar, "", status) || status != LINK_OK) {
             result.message = fmt::format("{} (commit: {}, 0x{:08X})", Text("save_write_3ds_failed"),
                                          status, client.LastArcResult());
@@ -783,14 +848,23 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
     };
     if (save_changed) {
         update_cache(pc_save, "save");
+        std::error_code ec;
+        fs::remove_all(sent_save, ec);
     }
 
     // --- 4. extdata (no commit there: written, then checked) ---
-    if (ext_changed && !same_connection()) {
+    if ((ext_changed || our_mix) && !same_connection()) {
         result.message = Text("save_conn_lost");
         return result;
     }
-    if (ext_changed) {
+    if (ext_changed || our_mix) {
+        {
+            std::error_code ec;
+            fs::remove_all(sent_ext, ec);
+            if (!WriteTree(pc_ext, sent_ext)) {
+                fs::remove_all(sent_ext, ec);
+            }
+        }
         Listing check;
         const bool written = WriteDifferences(client, ext_ar, pc_ext, now_ext, error, progress,
                                               Text("write_writing"));
@@ -822,6 +896,8 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
         }
         if (cache_ok) {
             update_cache(pc_ext, "extdata");
+            std::error_code ec;
+            fs::remove_all(sent_ext, ec);
         }
     }
     PruneBackups(title_backups);
@@ -1130,6 +1206,11 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
         const bool have_last = ReadCacheInfo(cache, last_media, last_has_ext) &&
                                LoadFolder(cache / "save", last) &&
                                (!last_has_ext || LoadFolder(cache / "extdata", last_ext));
+        // (the last write arrived, only its answer got lost: the 3DS has what this PC sent)
+        if (Tree sent; have_last && !same(save, last) && LoadFolder(cache / "save.sent", sent) &&
+                       same(save, sent)) {
+            last = std::move(sent);
+        }
         const bool ext_counts = with_ext && last_has_ext;
         const bool pc_unchanged =
             have_last && same(pc_now, last) && (!ext_counts || same(pc_now_ext, last_ext));

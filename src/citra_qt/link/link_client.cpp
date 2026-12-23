@@ -408,86 +408,154 @@ std::string Language() {
 }
 
 // "Features and controls" (# heading, - point), built like the one of melonDS-Link
-#define HELP_EN \
-    "# On the 3DS\n" \
-    "- HOME: 3DS Link menu (shows only what fits; the game gets no button of it) - game: back to the game, game list, end the game on the PC, save backups · take a screenshot and what it shows · picture: bottom picture on/off, top picture on/off/off (dark), bottom/top DS size, picture timing, picture glitches · 3DS: battery/WiFi at the top, sound while fast forwarding, pause the game in the menu · clock, play time, language, quit the app\n" \
-    "- HOME in the menu: the HOME Menu of the 3DS; HOME there brings the app back (wait a moment before pressing HOME again)\n" \
-    "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a backup, quit) - B goes back\n" \
-    "- Hold up/down: moves quickly through lists and menus\n" \
-    "- 3DS game list: the games installed on this 3DS and those of Azahar's game list; \"PC\" = in Azahar's game list (can be started), grey = only on this 3DS\n" \
-    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X favourite, Y reload; the game played last at the very top (triangle), then favourites, and in both parts what is on the PC first\n" \
-    "- Picking the game that runs only goes back to it - it is never restarted\n" \
-    "- ZL + ZR together: fast forward (the game gets neither button then)\n" \
-    "- melonDS and Azahar can both be connected; the game you play decides which one gets the buttons\n" \
-    "- Closing the 3DS pauses the game (setting); after opening it continues by itself - in the same emulator, where you left off\n" \
-    "# Picture on the 3DS\n" \
-    "- Both screens come from the PC, the top one in 3D too (3D slider)\n" \
-    "- Method: video (H.264, New 3DS only, smoother) or tiles (any 3DS, without loss)\n" \
-    "# Saves\n" \
-    "- When a game starts, its save comes from the 3DS (setting); every save in the game goes back to the 3DS, and once more when the game stops\n" \
-    "- The save on the 3DS before is kept on the PC as a backup\n" \
-    "- Before a game starts: if its update on the 3DS and on the PC differ, Azahar says so (a save of a newer version can be a problem for an older one)\n" \
-    "- Put a backup back: 3DS menu \"Save backups\"\n" \
-    "# In Azahar (menu 3DS Link)\n" \
-    "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n" \
-    "- Open folder: Backups, Screenshots, Debug (in Azahar's user folder, Azahar-Link); Play time (%APPDATA%\\3DS-Link, shared with melonDS)\n" \
-    "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is closed; screen black while it is closed; keyboard and controllers of the PC\n" \
-    "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, fonts); \"System data now...\": the console data and settings (user name, birthday, language, country), as Azahar's own \"Set Up System Files\"\n" \
-    "- Clock: time jump by days or hours (at once, like RTChanger), remove the lock in two steps; connecting with a time jump asks to undo it first\n" \
-    "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n" \
-    "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted only in fullscreen or a big window); full screen without G-Sync / FreeSync (OpenGL; with Vulkan always): full refresh rate, colors as on the desktop on an OLED\n" \
+#define HELP_EN                                                                                    \
+    "# On the 3DS\n"                                                                               \
+    "- HOME: 3DS Link menu (shows only what fits; the game gets no button of it) - game: back to " \
+    "the game, game list, end the game on the PC, save backups · take a screenshot and what it "  \
+    "shows · picture: bottom picture on/off, top picture on/off/off (dark), bottom/top DS size, " \
+    "picture timing, picture glitches · 3DS: battery/WiFi at the top, sound while fast "          \
+    "forwarding, pause the game in the menu · clock, play time, language, quit the app\n"         \
+    "- HOME in the menu: the HOME Menu of the 3DS; HOME there brings the app back (wait a moment " \
+    "before pressing HOME again)\n"                                                                \
+    "- L + R + A: confirms everything that cannot be undone (other game, end the game, load a "    \
+    "backup, quit) - B goes back\n"                                                                \
+    "- Hold up/down: moves quickly through lists and menus\n"                                      \
+    "- 3DS game list: the games installed on this 3DS and those of Azahar's game list; \"PC\" = "  \
+    "in Azahar's game list (can be started), grey = only on this 3DS\n"                            \
+    "- Game list: L/R switches between \"DS - melonDS\" and \"3DS - Azahar\"; A start, X "         \
+    "favourite, Y reload; the game played last at the very top (triangle), then favourites, and "  \
+    "in both parts what is on the PC first\n"                                                      \
+    "- Picking the game that runs only goes back to it - it is never restarted\n"                  \
+    "- ZL + ZR together: fast forward (the game gets neither button then); with \"Fast forward "   \
+    "by double tap\" in the 3DS Link menu: press twice, once more ends it\n"                       \
+    "- melonDS and Azahar can both be connected; the game you play decides which one gets the "    \
+    "buttons\n"                                                                                    \
+    "- Closing the 3DS pauses the game (setting); after opening it continues by itself - in the "  \
+    "same emulator, where you left off\n"                                                          \
+    "# Picture on the 3DS\n"                                                                       \
+    "- Both screens come from the PC, the top one in 3D too (3D slider)\n"                         \
+    "- Method: video (H.264, New 3DS only, smoother) or tiles (any 3DS, without loss)\n"           \
+    "# Saves\n"                                                                                    \
+    "- When a game starts, its save comes from the 3DS (setting); every save in the game goes "    \
+    "back to the 3DS, and once more when the game stops\n"                                         \
+    "- The save on the 3DS before is kept on the PC as a backup\n"                                 \
+    "- Before a game starts: if its update on the 3DS and on the PC differ, Azahar says so (a "    \
+    "save of a newer version can be a problem for an older one)\n"                                 \
+    "- Put a backup back: 3DS menu \"Save backups\"\n"                                             \
+    "# In Azahar (menu 3DS Link)\n"                                                                \
+    "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n"            \
+    "- Open folder: Backups, Screenshots, Debug (in Azahar's user folder, Azahar-Link); Play "     \
+    "time (%APPDATA%\\3DS-Link, shared with melonDS)\n"                                            \
+    "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is " \
+    "closed; screen black while it is closed; keyboard and controllers of the PC\n"                \
+    "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, "     \
+    "fonts); \"System data now...\": the console data and settings (user name, birthday, "         \
+    "language, country), as Azahar's own \"Set Up System Files\"\n"                                \
+    "- Clock: time jump by days or hours (at once, like RTChanger), remove the lock in two "       \
+    "steps; connecting with a time jump asks to undo it first\n"                                   \
+    "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n"       \
+    "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted "    \
+    "only in fullscreen or a big window); full screen without G-Sync / FreeSync (OpenGL; with "    \
+    "Vulkan always): full refresh rate, colors as on the desktop on an OLED\n"                     \
     "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept\n" \
-    "- Play time: open the dashboard, record play time on this PC, send it to the 3DS; while the 3DS notes the game in its Activity Log (setting on the 3DS), this PC does not count it again\n" \
-    "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n" \
-    "- Language, Debug (write log; complete only once Azahar is closed)\n" \
-    "# Good to know\n" \
-    "- The 3DS got a new address from the router: 3DS Link > Connection > \"Look for the 3DS on the network when it does not answer\" finds it by itself (off by default; the router must let devices see each other). Several 3DS: 3DS Link > Connection > Saved 3DS...\n" \
-    "- Graphics: Vulkan rather than OpenGL (Emulation > Configure... > Graphics > Graphics API) - with OpenGL the outlines are shifted in some games, e.g. Pokemon Rumble World\n" \
-    "- Sharper picture: Emulation > Configure... > Graphics > Enhancements > raise the Internal Resolution; the Texture Filter xBRZ also smooths edges in the textures\n" \
-    "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > Enable audio stretching\n" \
-    "- Screenshots from the 3DS menu are Azahar's own, in its resolution; they go to the Screenshots folder\n" \
-    "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes on\n" \
-    "- Remove an installed update or DLC: right-click the game > Uninstall > Update / DLC (the save stays)\n"
-#define HELP_DE \
-    "# Auf dem 3DS\n" \
-    "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot machen und was er zeigt · Bild: Bild unten an/aus, Bild oben an/aus/aus (dunkel), DS-Größe unten/oben, Bild-Takt, Bildfehler · 3DS: Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n" \
-    "- HOME im Menü: HOME-Menü des 3DS; HOME dort holt die App zurück (danach einen Moment warten, bevor du wieder HOME drückst)\n" \
-    "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel beenden, Backup laden, beenden) – B geht zurück\n" \
-    "- Steuerkreuz hoch/runter halten: läuft schnell durch Listen und Menüs\n" \
-    "- Spieleliste 3DS: die auf diesem 3DS installierten Spiele und die aus Azahars Spieleliste; „PC“ = in Azahars Spieleliste (startbar), grau = nur auf diesem 3DS\n" \
-    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X Favorit, Y neu laden; das zuletzt gespielte Spiel ganz oben (Dreieck), dann die Favoriten, und in beiden Teilen zuerst, was am PC ist\n" \
-    "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n" \
-    "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten)\n" \
-    "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, bestimmt, wer die Tasten bekommt\n" \
-    "- Zuklappen pausiert das Spiel (Einstellung); nach dem Aufklappen geht es von selbst weiter – im selben Emulator, dort, wo du warst\n" \
-    "# Bild auf dem 3DS\n" \
-    "- Beide Bildschirme kommen vom PC, oben auch in 3D (3D-Regler)\n" \
-    "- Verfahren: Video (H.264, nur New 3DS, flüssiger) oder Kacheln (jeder 3DS, verlustfrei)\n" \
-    "# Spielstände\n" \
-    "- Beim Spielstart kommt der Spielstand vom 3DS (Einstellung); jedes Speichern im Spiel geht an den 3DS zurück, und noch einmal beim Beenden\n" \
-    "- Der vorherige Spielstand des 3DS bleibt am PC als Backup\n" \
-    "- Vor dem Spielstart: Ist das Update des Spiels auf dem 3DS und am PC verschieden, sagt Azahar das (ein Spielstand einer neueren Version kann in einer älteren Probleme machen)\n" \
-    "- Backup zurückspielen: 3DS-Menü „Spielstand-Backups“\n" \
-    "# In Azahar (Menü 3DS Link)\n" \
-    "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)\n" \
-    "- Ordner öffnen: Backups, Screenshots, Debug (in Azahars Benutzerordner, Azahar-Link); Spielzeit (%APPDATA%\\3DS-Link, gemeinsam mit melonDS)\n" \
-    "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n" \
-    "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten (Mii-Grafik, Schriften); „Systemdaten jetzt...“: Konsolendaten und Einstellungen (Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Set Up System Files“\n" \
-    "- Uhrzeit: Zeitsprung um Tage oder Stunden (sofort, wie RTChanger), Sperre entfernen in zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n" \
-    "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), WLAN-Priorität\n" \
-    "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder großen Fenster); Vollbild ohne G-Sync / FreeSync (OpenGL; mit Vulkan immer): volle Bildrate, auf einem OLED Farben wie auf dem Desktop\n" \
-    "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups bleiben\n" \
-    "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden; trägt der 3DS das Spiel in sein Aktivitätslog ein (Einstellung auf dem 3DS), zählt dieser PC es nicht noch einmal\n" \
-    "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n" \
-    "- Sprache, Debug (Log schreiben; vollständig erst, wenn Azahar geschlossen ist)\n" \
-    "# Gut zu wissen\n" \
-    "- Der 3DS hat vom Router eine neue Adresse bekommen: 3DS Link > Verbindung > „3DS im Netz suchen, wenn er nicht antwortet“ findet ihn von selbst (standardmäßig aus; der Router muss die Geräte einander sehen lassen). Mehrere 3DS: 3DS Link > Verbindung > Gespeicherte 3DS...\n" \
-    "- Grafik: Vulkan statt OpenGL (Emulation > Konfigurieren... > Grafik > Grafik-API) – mit OpenGL sind in manchen Spielen die Umrisse verschoben, z. B. in Pokémon Rumble World\n" \
-    "- Schärferes Bild: Emulation > Konfigurieren... > Grafik > Verbesserungen > Interne Auflösung erhöhen; der Texturenfilter xBRZ glättet zusätzlich Kanten in den Texturen\n" \
-    "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > Konfigurieren... > Ton > Audiodehnung aktivieren\n" \
-    "- Screenshots vom 3DS-Menü aus macht Azahar in seiner Auflösung; sie landen im Ordner Screenshots\n" \
-    "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft danach einfach weiter\n" \
-    "- Installiertes Update oder DLC löschen: Rechtsklick auf das Spiel > Deinstallieren > Update / DLC (der Spielstand bleibt)\n"
+    "- Play time: open the dashboard, record play time on this PC, send it to the 3DS; while the " \
+    "3DS notes the game in its Activity Log (setting on the 3DS), this PC does not count it "      \
+    "again\n"                                                                                      \
+    "- Messages in Azahar: each kind can be switched off; battery hints at 30/20/10 %\n"           \
+    "- Language, Debug (write log; complete only once Azahar is closed)\n"                         \
+    "# Good to know\n"                                                                             \
+    "- The 3DS got a new address from the router: 3DS Link > Connection > \"Look for the 3DS on "  \
+    "the network when it does not answer\" finds it by itself (off by default; the router must "   \
+    "let devices see each other). Several 3DS: 3DS Link > Connection > Saved 3DS...\n"             \
+    "- Graphics: Vulkan rather than OpenGL (Emulation > Configure... > Graphics > Graphics API) "  \
+    "- with OpenGL the outlines are shifted in some games, e.g. Pokemon Rumble World\n"            \
+    "- Sharper picture: Emulation > Configure... > Graphics > Enhancements > raise the Internal "  \
+    "Resolution; the Texture Filter xBRZ also smooths edges in the textures\n"                     \
+    "- Fast forward (ZL + ZR) uses Azahar's turbo speed (Emulation > Configure... > General > "    \
+    "Turbo Speed Limit); for normal sound while doing it: Emulation > Configure... > Audio > "     \
+    "Enable audio stretching\n"                                                                    \
+    "- Screenshots from the 3DS menu are Azahar's own, in its resolution; they go to the "         \
+    "Screenshots folder\n"                                                                         \
+    "- The manual in a game (via the HOME Menu) does not exist in Azahar; the game simply goes "   \
+    "on\n"                                                                                         \
+    "- Remove an installed update or DLC: right-click the game > Uninstall > Update / DLC (the "   \
+    "save stays)\n"
+#define HELP_DE                                                                                         \
+    "# Auf dem 3DS\n"                                                                                   \
+    "- HOME: 3DS-Link-Menü (zeigt nur, was gerade passt; das Spiel bekommt keine Taste davon) – "    \
+    "Spiel: zurück zum Spiel, Spieleliste, Spiel am PC beenden, Spielstand-Backups · Screenshot "     \
+    "machen und was er zeigt · Bild: Bild unten an/aus, Bild oben an/aus/aus (dunkel), DS-Größe "    \
+    "unten/oben, Bild-Takt, Bildfehler · 3DS: Akku/WLAN oben, Ton beim Vorspulen, Spiel im Menü "     \
+    "pausieren · Uhrzeit, Spielzeit, Sprache, App beenden\n"                                           \
+    "- HOME im Menü: HOME-Menü des 3DS; HOME dort holt die App zurück (danach einen Moment "         \
+    "warten, bevor du wieder HOME drückst)\n"                                                          \
+    "- L + R + A: bestätigt alles, was sich nicht rückgängig machen lässt (anderes Spiel, Spiel "   \
+    "beenden, Backup laden, beenden) – B geht zurück\n"                                              \
+    "- Steuerkreuz hoch/runter halten: läuft schnell durch Listen und Menüs\n"                        \
+    "- Spieleliste 3DS: die auf diesem 3DS installierten Spiele und die aus Azahars Spieleliste; "      \
+    "„PC“ = in Azahars Spieleliste (startbar), grau = nur auf diesem 3DS\n"                         \
+    "- Spieleliste: L/R wechselt zwischen „DS – melonDS“ und „3DS – Azahar“; A starten, X " \
+    "Favorit, Y neu laden; das zuletzt gespielte Spiel ganz oben (Dreieck), dann die Favoriten, "       \
+    "und in beiden Teilen zuerst, was am PC ist\n"                                                      \
+    "- Das laufende Spiel auswählen führt nur zurück ins Spiel – es wird nie neu gestartet\n"      \
+    "- ZL + ZR zusammen: Vorspulen (das Spiel bekommt dann keine der beiden Tasten); mit "              \
+    "„Vorspulen mit Doppeltipp“ im 3DS-Link-Menü: zweimal kurz drücken, noch einmal beendet es\n" \
+    "- melonDS und Azahar können gleichzeitig verbunden sein; das Spiel, das du spielst, "             \
+    "bestimmt, wer die Tasten bekommt\n"                                                                \
+    "- Zuklappen pausiert das Spiel (Einstellung); nach dem Aufklappen geht es von selbst weiter "      \
+    "– im selben Emulator, dort, wo du warst\n"                                                       \
+    "# Bild auf dem 3DS\n"                                                                              \
+    "- Beide Bildschirme kommen vom PC, oben auch in 3D (3D-Regler)\n"                                  \
+    "- Verfahren: Video (H.264, nur New 3DS, flüssiger) oder Kacheln (jeder 3DS, verlustfrei)\n"       \
+    "# Spielstände\n"                                                                                  \
+    "- Beim Spielstart kommt der Spielstand vom 3DS (Einstellung); jedes Speichern im Spiel geht "      \
+    "an den 3DS zurück, und noch einmal beim Beenden\n"                                                \
+    "- Der vorherige Spielstand des 3DS bleibt am PC als Backup\n"                                      \
+    "- Vor dem Spielstart: Ist das Update des Spiels auf dem 3DS und am PC verschieden, sagt "          \
+    "Azahar das (ein Spielstand einer neueren Version kann in einer älteren Probleme machen)\n"        \
+    "- Backup zurückspielen: 3DS-Menü „Spielstand-Backups“\n"                                     \
+    "# In Azahar (Menü 3DS Link)\n"                                                                    \
+    "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten "            \
+    "defekt“)\n"                                                                                      \
+    "- Ordner öffnen: Backups, Screenshots, Debug (in Azahars Benutzerordner, Azahar-Link); "          \
+    "Spielzeit (%APPDATA%\\3DS-Link, gemeinsam mit melonDS)\n"                                          \
+    "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder "                \
+    "Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n"                      \
+    "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten "                 \
+    "(Mii-Grafik, Schriften); „Systemdaten jetzt...“: Konsolendaten und Einstellungen "             \
+    "(Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Set Up System Files“\n"          \
+    "- Uhrzeit: Zeitsprung um Tage oder Stunden (sofort, wie RTChanger), Sperre entfernen in "          \
+    "zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n"                     \
+    "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), "                  \
+    "WLAN-Priorität\n"                                                                                 \
+    "- Bild am PC: 3DS-Akku und WLAN im Bild (OLED-schonend, auf Wunsch nur im Vollbild oder "          \
+    "großen Fenster); Vollbild ohne G-Sync / FreeSync (OpenGL; mit Vulkan immer): volle "              \
+    "Bildrate, auf einem OLED Farben wie auf dem Desktop\n"                                             \
+    "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups "            \
+    "bleiben\n"                                                                                         \
+    "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden; trägt "      \
+    "der 3DS das Spiel in sein Aktivitätslog ein (Einstellung auf dem 3DS), zählt dieser PC es "      \
+    "nicht noch einmal\n"                                                                               \
+    "- Hinweise in Azahar: jede Art einzeln abschaltbar; Akku-Hinweise bei 30/20/10 %\n"                \
+    "- Sprache, Debug (Log schreiben; vollständig erst, wenn Azahar geschlossen ist)\n"                \
+    "# Gut zu wissen\n"                                                                                 \
+    "- Der 3DS hat vom Router eine neue Adresse bekommen: 3DS Link > Verbindung > „3DS im Netz "      \
+    "suchen, wenn er nicht antwortet“ findet ihn von selbst (standardmäßig aus; der Router muss "   \
+    "die Geräte einander sehen lassen). Mehrere 3DS: 3DS Link > Verbindung > Gespeicherte "            \
+    "3DS...\n"                                                                                          \
+    "- Grafik: Vulkan statt OpenGL (Emulation > Konfigurieren... > Grafik > Grafik-API) – mit "       \
+    "OpenGL sind in manchen Spielen die Umrisse verschoben, z. B. in Pokémon Rumble World\n"           \
+    "- Schärferes Bild: Emulation > Konfigurieren... > Grafik > Verbesserungen > Interne "             \
+    "Auflösung erhöhen; der Texturenfilter xBRZ glättet zusätzlich Kanten in den Texturen\n"        \
+    "- Vorspulen (ZL + ZR) nutzt Azahars Turbogeschwindigkeit (Emulation > Konfigurieren... > "         \
+    "Allgemein > Turbogeschwindigkeitslimit); damit der Ton dabei normal klingt: Emulation > "          \
+    "Konfigurieren... > Ton > Audiodehnung aktivieren\n"                                                \
+    "- Screenshots vom 3DS-Menü aus macht Azahar in seiner Auflösung; sie landen im Ordner "          \
+    "Screenshots\n"                                                                                     \
+    "- Die Anleitung im Spiel (über das HOME-Menü) gibt es in Azahar nicht; das Spiel läuft "        \
+    "danach einfach weiter\n"                                                                           \
+    "- Installiertes Update oder DLC löschen: Rechtsklick auf das Spiel > Deinstallieren > "           \
+    "Update / DLC (der Spielstand bleibt)\n"
 
 std::string Text(const char* key) {
     struct Entry {
@@ -510,36 +578,46 @@ std::string Text(const char* key) {
         {"jump_fwd", {"1 day forward", "1 Tag vor"}},
         {"jump_back", {"1 day back", "1 Tag zurück"}},
         {"jump_set", {"Set days...", "Tage festlegen..."}},
-        {"jump_set_ask", {"Days ahead of the real time (negative: behind):",
-                          "Tage vor der echten Zeit (negativ: zurück):"}},
+        {"jump_set_ask",
+         {"Days ahead of the real time (negative: behind):",
+          "Tage vor der echten Zeit (negativ: zurück):"}},
         {"jump_reset", {"Back to the real time", "Zurück auf echte Zeit"}},
         {"jump_real", {"Clock: real time again", "Uhrzeit: wieder echte Zeit"}},
         {"jump_now", {"Time jump: %1 (applies at once)", "Zeitsprung: %1 (gilt sofort)"}},
-        {"penalty_1", {"Remove the lock - step 1: %1 days back...",
-                       "Sperre entfernen – Schritt 1: %1 Tage zurück..."}},
-        {"penalty_1_ask", {"The clock goes %1 days behind the real time.\n\nThen start the game "
-                           "(or log in) until it shows the lock, and choose step 2: back to the "
-                           "real time - the lock is gone.\n\nGo on?",
-                           "Die Uhr geht %1 Tage hinter die echte Zeit.\n\nDann das Spiel starten "
-                           "(bzw. einloggen), bis die Sperre erscheint, und Schritt 2 wählen: zurück "
-                           "auf echte Zeit – die Sperre ist weg.\n\nWeiter?"}},
-        {"penalty_2", {"Remove the lock - step 2: back to the real time",
-                       "Sperre entfernen – Schritt 2: zurück auf echte Zeit"}},
-        {"penalty_done", {"Lock removed: the clock shows the real time again",
-                          "Sperre entfernt: die Uhr zeigt wieder die echte Zeit"}},
-        {"penalty_days", {"Days for \"Remove the lock\": %1...", "Tage für „Sperre entfernen“: %1..."}},
-        {"penalty_days_ask", {"How many days behind the real time step 1 goes:",
-                              "Wie viele Tage Schritt 1 hinter die echte Zeit geht:"}},
-        {"jump_connect", {"A time jump is on (%1). The 3DS would get saves of another day.\n\n"
-                          "Back to the real time and connect?",
-                          "Ein Zeitsprung ist aktiv (%1). Der 3DS bekäme Spielstände von einem "
-                          "anderen Tag.\n\nZurück auf echte Zeit und verbinden?"}},
-        {"jump_reminder", {"The time jump is still on (%1).\n\nBefore you play on the 3DS: "
-                           "3DS Link > Clock > Remove the lock (or back to the real time).",
-                           "Der Zeitsprung ist noch aktiv (%1).\n\nBevor du am 3DS weiterspielst: "
-                           "3DS Link > Uhrzeit > Sperre entfernen (oder zurück auf echte Zeit)."}},
-        {"timejump_3ds", {"3DS: a time jump is on there - undo it in the 3DS app first (Clock)",
-                          "3DS: dort ist ein Zeitsprung aktiv – erst in der 3DS-App zurückstellen (Uhrzeit)"}},
+        {"penalty_1",
+         {"Remove the lock - step 1: %1 days back...",
+          "Sperre entfernen – Schritt 1: %1 Tage zurück..."}},
+        {"penalty_1_ask",
+         {"The clock goes %1 days behind the real time.\n\nThen start the game "
+          "(or log in) until it shows the lock, and choose step 2: back to the "
+          "real time - the lock is gone.\n\nGo on?",
+          "Die Uhr geht %1 Tage hinter die echte Zeit.\n\nDann das Spiel starten "
+          "(bzw. einloggen), bis die Sperre erscheint, und Schritt 2 wählen: zurück "
+          "auf echte Zeit – die Sperre ist weg.\n\nWeiter?"}},
+        {"penalty_2",
+         {"Remove the lock - step 2: back to the real time",
+          "Sperre entfernen – Schritt 2: zurück auf echte Zeit"}},
+        {"penalty_done",
+         {"Lock removed: the clock shows the real time again",
+          "Sperre entfernt: die Uhr zeigt wieder die echte Zeit"}},
+        {"penalty_days",
+         {"Days for \"Remove the lock\": %1...", "Tage für „Sperre entfernen“: %1..."}},
+        {"penalty_days_ask",
+         {"How many days behind the real time step 1 goes:",
+          "Wie viele Tage Schritt 1 hinter die echte Zeit geht:"}},
+        {"jump_connect",
+         {"A time jump is on (%1). The 3DS would get saves of another day.\n\n"
+          "Back to the real time and connect?",
+          "Ein Zeitsprung ist aktiv (%1). Der 3DS bekäme Spielstände von einem "
+          "anderen Tag.\n\nZurück auf echte Zeit und verbinden?"}},
+        {"jump_reminder",
+         {"The time jump is still on (%1).\n\nBefore you play on the 3DS: "
+          "3DS Link > Clock > Remove the lock (or back to the real time).",
+          "Der Zeitsprung ist noch aktiv (%1).\n\nBevor du am 3DS weiterspielst: "
+          "3DS Link > Uhrzeit > Sperre entfernen (oder zurück auf echte Zeit)."}},
+        {"timejump_3ds",
+         {"3DS: a time jump is on there - undo it in the 3DS app first (Clock)",
+          "3DS: dort ist ein Zeitsprung aktiv – erst in der 3DS-App zurückstellen (Uhrzeit)"}},
         {"folder_backups", {"Backups", "Backups"}},
         {"folder_screenshots", {"Screenshots", "Screenshots"}},
         {"folder_debug", {"Debug (log)", "Debug (Log)"}},
@@ -550,30 +628,36 @@ std::string Text(const char* key) {
         {"group_playtime", {"Play time", "Spielzeit"}},
         {"open_dashboard", {"Open dashboard", "Dashboard öffnen"}},
         {"opt_playtime_send", {"Send play time to the 3DS", "Spielzeit an den 3DS senden"}},
-        {"opt_playtime", {"Record play time on this PC (for Dashboard-Link)",
-                          "Spielzeit auf diesem PC erfassen (für Dashboard-Link)"}},
+        {"opt_playtime", {"Record play time on this PC", "Spielzeit auf diesem PC erfassen"}},
         {"folder_playtime", {"Play time", "Spielzeit"}},
         {"group_saves", {"Saves and backups", "Spielstände und Backups"}},
         {"backups_title", {"Save backups", "Spielstand-Backups"}},
-        {"opt_pause_loss", {"Pause the game when the 3DS disconnects",
-                            "Spiel pausieren, wenn der 3DS getrennt wird"}},
-        {"opt_pause_lid", {"Pause the game when the 3DS is closed",
-                           "Spiel pausieren, wenn der 3DS zugeklappt wird"}},
-        {"opt_blackout", {"Screen black while the 3DS is closed (game paused)",
-                          "Bild schwarz, solange der 3DS zugeklappt ist (Spiel pausiert)"}},
-        {"opt_novrr", {"Full screen without G-Sync / FreeSync (OpenGL)",
-                       "Vollbild ohne G-Sync / FreeSync (OpenGL)"}},
+        {"opt_pause_loss",
+         {"Pause the game when the 3DS disconnects",
+          "Spiel pausieren, wenn der 3DS getrennt wird"}},
+        {"opt_pause_lid",
+         {"Pause the game when the 3DS is closed",
+          "Spiel pausieren, wenn der 3DS zugeklappt wird"}},
+        {"opt_blackout",
+         {"Screen black while the 3DS is closed (game paused)",
+          "Bild schwarz, solange der 3DS zugeklappt ist (Spiel pausiert)"}},
+        {"opt_novrr",
+         {"Full screen without G-Sync / FreeSync (OpenGL)",
+          "Vollbild ohne G-Sync / FreeSync (OpenGL)"}},
         {"status_menu", {"Show 3DS battery and WiFi", "3DS-Akku und WLAN anzeigen"}},
         {"status_off", {"Off", "Aus"}},
         {"status_always", {"Always", "Immer"}},
-        {"status_moving", {"Always, moving slightly (kind to OLED screens)",
-                           "Immer, leicht wandernd (schont OLED-Bildschirme)"}},
-        {"status_wander", {"Always, moving slowly over a bigger area (OLED, safest)",
-                           "Immer, wandert langsam über einen größeren Bereich (OLED, am sichersten)"}},
+        {"status_moving",
+         {"Always, moving slightly (kind to OLED screens)",
+          "Immer, leicht wandernd (schont OLED-Bildschirme)"}},
+        {"status_wander",
+         {"Always, moving slowly over a bigger area (OLED, safest)",
+          "Immer, wandert langsam über einen größeren Bereich (OLED, am sichersten)"}},
         {"status_every", {"Briefly every %1 minutes", "Alle %1 Minuten kurz"}},
         {"status_show_battery", {"Battery", "Akku"}},
         {"status_show_wifi", {"WiFi", "WLAN"}},
-        {"status_big_only", {"Only in fullscreen or a big window", "Nur im Vollbild oder großen Fenster"}},
+        {"status_big_only",
+         {"Only in fullscreen or a big window", "Nur im Vollbild oder großen Fenster"}},
         {"status_charging", {"(charging)", "(lädt)"}},
         {"osd_battery", {"3DS battery: %1", "3DS-Akku: %1"}},
         {"osd_wifi", {"3DS WiFi: %1", "3DS-WLAN: %1"}},
@@ -583,133 +667,172 @@ std::string Text(const char* key) {
         {"wifi3", {"very good", "sehr gut"}},
         {"notes_menu", {"Messages in Azahar", "Hinweise in Azahar"}},
         {"notes_connection", {"Connected / disconnected", "Verbunden / getrennt"}},
-        {"notes_save", {"Save written to / loaded from the 3DS",
-                        "Spielstand auf den 3DS geschrieben / vom 3DS geladen"}},
+        {"notes_save",
+         {"Save written to / loaded from the 3DS",
+          "Spielstand auf den 3DS geschrieben / vom 3DS geladen"}},
         {"notes_pause", {"Game paused / continues", "Spiel pausiert / geht weiter"}},
         {"notes_battery", {"Battery low", "Akku schwach"}},
         {"notes_screenshot", {"Screenshot saved", "Screenshot gespeichert"}},
         {"shot_saved", {"3DS Link: screenshot saved: %1", "3DS Link: Screenshot gespeichert: %1"}},
         {"shot_saved_3ds", {"Screenshot saved", "Screenshot gespeichert"}},
-        {"save_writing_3ds", {"Writing save - don't switch off the 3DS", "Spielstand wird geschrieben – 3DS nicht ausschalten"}},
+        {"save_writing_3ds",
+         {"Writing save - don't switch off the 3DS",
+          "Spielstand wird geschrieben – 3DS nicht ausschalten"}},
         {"save_written_3ds", {"Save written %1", "Spielstand geschrieben %1"}},
-        {"save_not_written_3ds", {"Save not written - see Azahar", "Spielstand nicht geschrieben – siehe Azahar"}},
+        {"save_not_written_3ds",
+         {"Save not written - see Azahar", "Spielstand nicht geschrieben – siehe Azahar"}},
         {"shot_failed", {"3DS Link: screenshot failed", "3DS Link: Screenshot fehlgeschlagen"}},
-        {"pause_loss", {"3DS Link: game paused - the 3DS is gone (continues when you are back in "
-                        "the game on the 3DS)",
-                        "3DS Link: Spiel pausiert – der 3DS ist weg (geht weiter, sobald du am 3DS "
-                        "wieder im Spiel bist)"}},
-        {"pause_lid", {"3DS Link: game paused - the 3DS was closed",
-                       "3DS Link: Spiel pausiert – der 3DS wurde zugeklappt"}},
+        {"pause_loss",
+         {"3DS Link: game paused - the 3DS is gone (continues when you are back in "
+          "the game on the 3DS)",
+          "3DS Link: Spiel pausiert – der 3DS ist weg (geht weiter, sobald du am 3DS "
+          "wieder im Spiel bist)"}},
+        {"pause_lid",
+         {"3DS Link: game paused - the 3DS was closed",
+          "3DS Link: Spiel pausiert – der 3DS wurde zugeklappt"}},
         {"pause_resumed", {"3DS Link: game continues", "3DS Link: Spiel geht weiter"}},
-        {"battery_30", {"3DS battery at %1 % - you may want to plug in the charger.",
-                        "3DS-Akku bei %1 % – am besten schon mal das Ladekabel anschließen."}},
-        {"battery_20", {"3DS battery at %1 % - please plug in the charger.",
-                        "3DS-Akku bei %1 % – bitte das Ladekabel anschließen."}},
-        {"battery_10", {"3DS battery at %1 % - it will turn off soon. Better save now.",
-                        "3DS-Akku bei %1 % – der 3DS geht bald aus. Speichere am besten jetzt."}},
-        {"battery_low_3ds", {"Battery %1 % - please plug in the charger",
-                             "Akku %1 % – bitte Ladekabel anschließen"}},
-        {"battery_10_3ds", {"Battery %1 % - turning off soon, save now!",
-                            "Akku %1 % – geht bald aus, jetzt speichern!"}},
+        {"battery_30",
+         {"3DS battery at %1 % - you may want to plug in the charger.",
+          "3DS-Akku bei %1 % – am besten schon mal das Ladekabel anschließen."}},
+        {"battery_20",
+         {"3DS battery at %1 % - please plug in the charger.",
+          "3DS-Akku bei %1 % – bitte das Ladekabel anschließen."}},
+        {"battery_10",
+         {"3DS battery at %1 % - it will turn off soon. Better save now.",
+          "3DS-Akku bei %1 % – der 3DS geht bald aus. Speichere am besten jetzt."}},
+        {"battery_low_3ds",
+         {"Battery %1 % - please plug in the charger", "Akku %1 % – bitte Ladekabel anschließen"}},
+        {"battery_10_3ds",
+         {"Battery %1 % - turning off soon, save now!",
+          "Akku %1 % – geht bald aus, jetzt speichern!"}},
         {"language", {"Language", "Sprache"}},
         {"help", {"Features and controls...", "Funktionen und Bedienung..."}},
-        {"help_title", {"Azahar Link - features and controls", "Azahar Link - Funktionen und Bedienung"}},
+        {"help_title",
+         {"Azahar Link - features and controls", "Azahar Link - Funktionen und Bedienung"}},
         {"help_text", {HELP_EN, HELP_DE}},
         {"log_write", {"Write log", "Log schreiben"}},
-        {"ask_differ", {"The saves on the PC and on the 3DS differ",
-                        "Die Spielstände am PC und auf dem 3DS sind verschieden"}},
+        {"ask_differ",
+         {"The saves on the PC and on the 3DS differ",
+          "Die Spielstände am PC und auf dem 3DS sind verschieden"}},
         {"ask_newer", {"The save on the PC is newer", "Der Spielstand am PC ist neuer"}},
-        {"ask_both", {"Both saves were changed (on the PC and on the 3DS)",
-                      "Beide Spielstände wurden geändert (am PC und auf dem 3DS)"}},
+        {"ask_both",
+         {"Both saves were changed (on the PC and on the 3DS)",
+          "Beide Spielstände wurden geändert (am PC und auf dem 3DS)"}},
         {"ask_pcdate", {"PC save: %1", "PC-Spielstand: %1"}},
-        {"ask_note", {"The other one is kept as a backup on the PC.",
-                      "Der andere wird am PC als Backup aufgehoben."}},
-        {"ask_usepc", {"Use the PC save (copy it to the 3DS)",
-                       "PC-Spielstand nehmen (auf den 3DS kopieren)"}},
+        {"ask_note",
+         {"The other one is kept as a backup on the PC.",
+          "Der andere wird am PC als Backup aufgehoben."}},
+        {"ask_usepc",
+         {"Use the PC save (copy it to the 3DS)", "PC-Spielstand nehmen (auf den 3DS kopieren)"}},
         {"ask_use3ds", {"Keep the 3DS save", "3DS-Spielstand behalten"}},
-        {"ask_on_3ds", {"Please answer the question on the 3DS...",
-                        "Bitte die Frage auf dem 3DS beantworten..."}},
-        {"ask_cancelled", {"The question on the 3DS was not answered.",
-                           "Die Frage auf dem 3DS wurde nicht beantwortet."}},
+        {"ask_on_3ds",
+         {"Please answer the question on the 3DS...",
+          "Bitte die Frage auf dem 3DS beantworten..."}},
+        {"ask_cancelled",
+         {"The question on the 3DS was not answered.",
+          "Die Frage auf dem 3DS wurde nicht beantwortet."}},
         {"save_kept_pc", {"The PC save is kept", "Der PC-Spielstand wird behalten"}},
-        {"save_kept_pc_done", {"The PC save was kept and written to the 3DS",
-                               "Der PC-Spielstand wurde behalten und auf den 3DS geschrieben"}},
-        {"restore_no_save", {"The 3DS has no save for this game yet - start it on the 3DS once.",
-                             "Auf dem 3DS gibt es noch keinen Spielstand - das Spiel einmal auf "
-                             "dem 3DS starten."}},
+        {"save_kept_pc_done",
+         {"The PC save was kept and written to the 3DS",
+          "Der PC-Spielstand wurde behalten und auf den 3DS geschrieben"}},
+        {"restore_no_save",
+         {"The 3DS has no save for this game yet - start it on the 3DS once.",
+          "Auf dem 3DS gibt es noch keinen Spielstand - das Spiel einmal auf "
+          "dem 3DS starten."}},
         {"restore_running", {"End the game in Azahar first", "Erst das Spiel in Azahar beenden"}},
-        {"restore_gone", {"The backup list is out of date - open it again",
-                          "Die Backup-Liste ist veraltet - bitte neu öffnen"}},
+        {"restore_gone",
+         {"The backup list is out of date - open it again",
+          "Die Backup-Liste ist veraltet - bitte neu öffnen"}},
         {"restore_done3ds", {"Backup loaded", "Backup geladen"}},
-        {"restore_done", {"Backup loaded into Azahar and onto the 3DS",
-                          "Backup in Azahar und auf den 3DS geladen"}},
+        {"restore_done",
+         {"Backup loaded into Azahar and onto the 3DS",
+          "Backup in Azahar und auf den 3DS geladen"}},
         {"restore_failed", {"Backup not loaded", "Backup nicht geladen"}},
         {"connect", {"Connect to 3DS...", "Mit 3DS verbinden..."}},
         {"disconnect", {"Disconnect", "Trennen"}},
         {"autoconnect", {"Connect automatically on start", "Beim Start automatisch verbinden"}},
         {"update_none", {"none", "keins"}},
         {"update_encrypted",
-         {"v%1, but encrypted - Azahar cannot use it", "v%1, aber verschlüsselt – Azahar kann es nicht nutzen"}},
+         {"v%1, but encrypted - Azahar cannot use it",
+          "v%1, aber verschlüsselt – Azahar kann es nicht nutzen"}},
         {"update_differ_title", {"Different update", "Anderes Update"}},
         {"update_differ",
-         {"The game's update differs: on the 3DS %1, on the PC %2.\n\nA save written by a newer version can be a problem for an older one. Start anyway?\n\n(The same version on both: install the update on the PC too.)",
-          "Das Update des Spiels ist verschieden: auf dem 3DS %1, am PC %2.\n\nEin Spielstand, den eine neuere Version geschrieben hat, kann in einer älteren Probleme machen. Trotzdem starten?\n\n(Gleiche Version auf beiden: das Update auch am PC installieren.)"}},
+         {"The game's update differs: on the 3DS %1, on the PC %2.\n\nA save written by a newer "
+          "version can be a problem for an older one. Start anyway?\n\n(The same version on both: "
+          "install the update on the PC too.)",
+          "Das Update des Spiels ist verschieden: auf dem 3DS %1, am PC %2.\n\nEin Spielstand, den "
+          "eine neuere Version geschrieben hat, kann in einer älteren Probleme machen. Trotzdem "
+          "starten?\n\n(Gleiche Version auf beiden: das Update auch am PC installieren.)"}},
         {"opt_use_saved", {"Connect to the saved 3DS", "Mit den gespeicherten 3DS verbinden"}},
         {"edit_saved", {"Saved 3DS...", "Gespeicherte 3DS..."}},
         {"edit_saved_title", {"Saved 3DS", "Gespeicherte 3DS"}},
         {"edit_saved_intro",
-         {"With \"Connect to the saved 3DS\" on, connecting on start tries these one after the other until one answers. \"Connect...\" still connects to the one address typed.",
-          "Ist „Mit den gespeicherten 3DS verbinden“ an, versucht das Verbinden beim Start diese nacheinander, bis einer antwortet. „Verbinden...“ verbindet weiter mit der einen eingegebenen Adresse."}},
+         {"With \"Connect to the saved 3DS\" on, connecting on start tries these one after the "
+          "other until one answers. \"Connect...\" still connects to the one address typed.",
+          "Ist „Mit den gespeicherten 3DS verbinden“ an, versucht das Verbinden beim Start diese "
+          "nacheinander, bis einer antwortet. „Verbinden...“ verbindet weiter mit der einen "
+          "eingegebenen Adresse."}},
         {"saved_name", {"Name", "Name"}},
         {"saved_ip", {"IP address", "IP-Adresse"}},
         {"saved_add", {"Add", "Hinzufügen"}},
         {"saved_remove", {"Remove", "Entfernen"}},
-        {"opt_find3ds", {"Look for the 3DS on the network when it does not answer",
-                         "3DS im Netz suchen, wenn er nicht antwortet"}},
-        {"found_3ds", {"3DS found at %1 - connecting there", "3DS unter %1 gefunden – verbinde dorthin"}},
+        {"opt_find3ds",
+         {"Look for the 3DS on the network when it does not answer",
+          "3DS im Netz suchen, wenn er nicht antwortet"}},
+        {"found_3ds",
+         {"3DS found at %1 - connecting there", "3DS unter %1 gefunden – verbinde dorthin"}},
         {"ask_ip_title", {"Connect to 3DS", "Mit 3DS verbinden"}},
-        {"ask_ip", {"IP address of the 3DS (shown at the top of the 3DS screen in the 3DS Link app):",
-                    "IP-Adresse des 3DS (steht oben auf dem 3DS-Bildschirm in der 3DS-Link-App):"}},
+        {"ask_ip",
+         {"IP address of the 3DS (shown at the top of the 3DS screen in the 3DS Link app):",
+          "IP-Adresse des 3DS (steht oben auf dem 3DS-Bildschirm in der 3DS-Link-App):"}},
         {"connected", {"3DS connected (%1, %2)", "3DS verbunden (%1, %2)"}},
-        {"lost", {"Connection to the 3DS lost - reconnecting...",
-                  "Verbindung zum 3DS verloren - verbinde neu..."}},
+        {"lost",
+         {"Connection to the 3DS lost - reconnecting...",
+          "Verbindung zum 3DS verloren - verbinde neu..."}},
         {"badaddr", {"Invalid address: %1", "Ungültige Adresse: %1"}},
         {"no_answer",
          {"No answer from the 3DS at %1. Is 3DS Link running there, is the address right (it "
           "is shown at the top of the 3DS), and is no VPN on? Trying on.",
           "Keine Antwort vom 3DS unter %1. Läuft dort 3DS Link, stimmt die Adresse (sie steht "
           "oben auf dem 3DS), und ist kein VPN an? Es wird weiter versucht."}},
-        {"status_no_answer", {"no answer - 3DS Link running there? Address right? VPN off?",
-                              "keine Antwort – 3DS Link an? Adresse richtig? VPN aus?"}},
-        {"status_no_answer_net", {"no answer - this PC is in another network (VPN?)",
-                                  "keine Antwort – dieser PC ist in einem anderen Netz (VPN?)"}},
+        {"status_no_answer",
+         {"no answer - 3DS Link running there? Address right? VPN off?",
+          "keine Antwort – 3DS Link an? Adresse richtig? VPN aus?"}},
+        {"status_no_answer_net",
+         {"no answer - this PC is in another network (VPN?)",
+          "keine Antwort – dieser PC ist in einem anderen Netz (VPN?)"}},
         {"no_answer_net",
          {"No answer from the 3DS at %1. This PC is in another network (its address: %2) - is "
           "a VPN on, or is the 3DS in another WiFi? Trying on.",
           "Keine Antwort vom 3DS unter %1. Dieser PC ist in einem anderen Netz (seine Adresse: "
           "%2) – ist ein VPN an oder der 3DS in einem anderen WLAN? Es wird weiter versucht."}},
-        {"version", {"The 3DS Link app on the 3DS does not match this Azahar version. Please "
-                     "install the matching app.",
-                     "Die 3DS-Link-App auf dem 3DS passt nicht zu dieser Azahar-Version. Bitte "
-                     "die passende App installieren."}},
+        {"version",
+         {"The 3DS Link app on the 3DS does not match this Azahar version. Please "
+          "install the matching app.",
+          "Die 3DS-Link-App auf dem 3DS passt nicht zu dieser Azahar-Version. Bitte "
+          "die passende App installieren."}},
         {"status_connecting", {"3DS: connecting...", "3DS: verbinde..."}},
         {"status_on", {"3DS: connected", "3DS: verbunden"}},
         {"status_closed", {"3DS: closed", "3DS: zugeklappt"}},
         {"battery", {"battery %1%", "Akku %1 %"}},
         {"charging", {"charging", "lädt"}},
         {"status_3ds", {"Azahar: connected", "Azahar: verbunden"}},
-        {"clock_set", {"Azahar now uses the clock of the 3DS (%1)",
-                       "Azahar nutzt jetzt die Uhrzeit des 3DS (%1)"}},
-        {"clock_restart", {"Azahar now uses the clock of the 3DS (%1) - restart the game for it",
-                           "Azahar nutzt jetzt die Uhrzeit des 3DS (%1) - dafür das Spiel neu starten"}},
-        {"clock_old_app", {"For the clock, please update the 3DS Link app on the 3DS",
-                           "Für die Uhrzeit bitte die 3DS-Link-App auf dem 3DS aktualisieren"}},
+        {"clock_set",
+         {"Azahar now uses the clock of the 3DS (%1)",
+          "Azahar nutzt jetzt die Uhrzeit des 3DS (%1)"}},
+        {"clock_restart",
+         {"Azahar now uses the clock of the 3DS (%1) - restart the game for it",
+          "Azahar nutzt jetzt die Uhrzeit des 3DS (%1) - dafür das Spiel neu starten"}},
+        {"clock_old_app",
+         {"For the clock, please update the 3DS Link app on the 3DS",
+          "Für die Uhrzeit bitte die 3DS-Link-App auf dem 3DS aktualisieren"}},
         {"save_ask_title", {"Save from the 3DS?", "Spielstand vom 3DS?"}},
-        {"save_ask", {"The 3DS is connected. Load the save of this game from the 3DS?\n\n"
-                      "Azahar's save is kept as a backup first. Nothing is written to the 3DS.",
-                      "Der 3DS ist verbunden. Den Spielstand dieses Spiels vom 3DS laden?\n\n"
-                      "Azahars Spielstand wird vorher als Backup aufgehoben. Auf den 3DS wird nichts "
-                      "geschrieben."}},
+        {"save_ask",
+         {"The 3DS is connected. Load the save of this game from the 3DS?\n\n"
+          "Azahar's save is kept as a backup first. Nothing is written to the 3DS.",
+          "Der 3DS ist verbunden. Den Spielstand dieses Spiels vom 3DS laden?\n\n"
+          "Azahars Spielstand wird vorher als Backup aufgehoben. Auf den 3DS wird nichts "
+          "geschrieben."}},
         {"save_ask_load", {"Load from the 3DS", "Vom 3DS laden"}},
         {"save_ask_pc", {"Use the PC save", "PC-Spielstand nutzen"}},
         {"save_progress_title", {"3DS Link", "3DS Link"}},
@@ -718,43 +841,56 @@ std::string Text(const char* key) {
         {"save_arc_save", {"save", "Spielstand"}},
         {"save_arc_ext", {"extra data", "Extradaten"}},
         {"save_backup", {"Making the backup...", "Lege das Backup an..."}},
-        {"save_writing", {"Putting the save into Azahar...", "Übernehme den Spielstand in Azahar..."}},
+        {"save_writing",
+         {"Putting the save into Azahar...", "Übernehme den Spielstand in Azahar..."}},
         {"save_done", {"Save loaded from the 3DS (%1 KB)", "Spielstand vom 3DS geladen (%1 KB)"}},
-        {"save_done_ext", {"Save and extra data loaded from the 3DS (%1 KB)",
-                           "Spielstand und Extradaten vom 3DS geladen (%1 KB)"}},
-        {"save_same", {"The save in Azahar is already the one on the 3DS",
-                       "Der Spielstand in Azahar ist schon der vom 3DS"}},
-        {"save_none", {"The 3DS has no save for this game (title ID %1). Starting with the PC "
-                       "save.",
-                       "Auf dem 3DS gibt es keinen Spielstand für dieses Spiel (Title-ID %1). Es "
-                       "startet mit dem Spielstand vom PC."}},
-        {"save_diag", {"Installed on the 3DS: %1. Codes of the 3DS: %2", "Auf dem 3DS installiert: %1. Codes des 3DS: %2"}},
+        {"save_done_ext",
+         {"Save and extra data loaded from the 3DS (%1 KB)",
+          "Spielstand und Extradaten vom 3DS geladen (%1 KB)"}},
+        {"save_same",
+         {"The save in Azahar is already the one on the 3DS",
+          "Der Spielstand in Azahar ist schon der vom 3DS"}},
+        {"save_none",
+         {"The 3DS has no save for this game (title ID %1). Starting with the PC "
+          "save.",
+          "Auf dem 3DS gibt es keinen Spielstand für dieses Spiel (Title-ID %1). Es "
+          "startet mit dem Spielstand vom PC."}},
+        {"save_diag",
+         {"Installed on the 3DS: %1. Codes of the 3DS: %2",
+          "Auf dem 3DS installiert: %1. Codes des 3DS: %2"}},
         {"yes_sd", {"yes (SD card)", "ja (SD-Karte)"}},
         {"yes_card", {"yes (game card)", "ja (Modul)"}},
         {"no", {"no", "nein"}},
         {"save_failed_title", {"Save from the 3DS", "Spielstand vom 3DS"}},
-        {"save_failed", {"The save could not be loaded from the 3DS:\n%1\n\nAzahar's save is "
-                         "unchanged. Start with it?",
-                         "Der Spielstand konnte nicht vom 3DS geladen werden:\n%1\n\nAzahars "
-                         "Spielstand ist unverändert. Damit starten?"}},
-        {"save_conn_lost", {"the connection to the 3DS was lost", "die Verbindung zum 3DS ist abgebrochen"}},
-        {"save_old_app", {"the 3DS Link app on the 3DS is too old", "die 3DS-Link-App auf dem 3DS ist zu alt"}},
+        {"save_failed",
+         {"The save could not be loaded from the 3DS:\n%1\n\nAzahar's save is "
+          "unchanged. Start with it?",
+          "Der Spielstand konnte nicht vom 3DS geladen werden:\n%1\n\nAzahars "
+          "Spielstand ist unverändert. Damit starten?"}},
+        {"save_conn_lost",
+         {"the connection to the 3DS was lost", "die Verbindung zum 3DS ist abgebrochen"}},
+        {"save_old_app",
+         {"the 3DS Link app on the 3DS is too old", "die 3DS-Link-App auf dem 3DS ist zu alt"}},
         {"save_read_failed", {"reading failed", "Lesen fehlgeschlagen"}},
         {"save_bad_name", {"unusual file name", "ungewöhnlicher Dateiname"}},
         {"save_write_failed", {"could not write %1", "konnte %1 nicht schreiben"}},
-        {"sys_done", {"System data taken from the 3DS (%1 parts: Mii graphics, fonts, ...) - "
-                      "restart the game for it",
-                      "Systemdaten vom 3DS übernommen (%1 Teile: Mii-Grafik, Schrift, ...) - "
-                      "dafür das Spiel neu starten"}},
-        {"sys_denied", {"The 3DS Link app may not read the system data",
-                        "Die 3DS-Link-App darf die Systemdaten nicht lesen"}},
-        {"sys_old_app", {"For the system data, please update the 3DS Link app on the 3DS",
-                         "Für die Systemdaten bitte die 3DS-Link-App auf dem 3DS aktualisieren"}},
+        {"sys_done",
+         {"System data taken from the 3DS (%1 parts: Mii graphics, fonts, ...) - "
+          "restart the game for it",
+          "Systemdaten vom 3DS übernommen (%1 Teile: Mii-Grafik, Schrift, ...) - "
+          "dafür das Spiel neu starten"}},
+        {"sys_denied",
+         {"The 3DS Link app may not read the system data",
+          "Die 3DS-Link-App darf die Systemdaten nicht lesen"}},
+        {"sys_old_app",
+         {"For the system data, please update the 3DS Link app on the 3DS",
+          "Für die Systemdaten bitte die 3DS-Link-App auf dem 3DS aktualisieren"}},
         {"settings", {"Settings", "Einstellungen"}},
-        {"opt_clock", {"Clock", "Uhrzeit"}},
-        {"opt_miis", {"Miis", "Miis"}},
-        {"opt_sys", {"Missing system data (Mii graphics, fonts)",
-                     "Fehlende Systemdaten (Mii-Grafik, Schriften)"}},
+        {"opt_clock", {"Clock (on every connect)", "Uhrzeit (bei jedem Verbinden)"}},
+        {"opt_miis", {"Miis (on every connect)", "Miis (bei jedem Verbinden)"}},
+        {"opt_sys",
+         {"Missing system data (Mii graphics, fonts)",
+          "Fehlende Systemdaten (Mii-Grafik, Schriften)"}},
         {"take_console", {"System data now...", "Systemdaten jetzt..."}},
         {"take_console_ask",
          {"Takes from the connected 3DS into Azahar:\n"
@@ -765,9 +901,9 @@ std::string Text(const char* key) {
           "kept in Backups\\system first.",
           "Holt vom verbundenen 3DS in Azahar:\n"
           "- seine Konsolendaten: SecureInfo, LocalFriendCodeSeed, movable.sed und otp.bin aus "
-          "der Sicherungskopie von Luma3DS auf der SD-Karte\n"
+          "dem Backup von Luma3DS auf der SD-Karte\n"
           "- seine Einstellungen: Nutzername, Geburtstag, Sprache, Land\n\n"
-          "Das übernimmt auch Azahars eigenes „Set Up System Files“. Was Azahar bisher hatte, "
+          "Das übernimmt auch Azahars eigenes „Systemdateien einrichten“. Was Azahar bisher hatte, "
           "kommt vorher nach Backups\\system."}},
         {"take_console_running",
          {"First end the game - the system data is taken only while no game runs.",
@@ -779,117 +915,154 @@ std::string Text(const char* key) {
         {"sys_same", {"already the same", "schon gleich"}},
         {"sys_failed", {"could not be written", "konnte nicht geschrieben werden"}},
         {"sys_missing", {"not found on the 3DS", "auf dem 3DS nicht gefunden"}},
-        {"sys_otp_none", {"no Luma3DS backup on the SD card (luma/backups)",
-                          "keine Sicherungskopie von Luma3DS auf der SD-Karte (luma/backups)"}},
-        {"sys_otp_many", {"several Luma3DS backups on the SD card - not taken",
-                          "mehrere Sicherungskopien von Luma3DS auf der SD-Karte – nicht übernommen"}},
+        {"sys_otp_none",
+         {"no Luma3DS backup on the SD card (luma/backups)",
+          "kein Backup von Luma3DS auf der SD-Karte (luma/backups)"}},
+        {"sys_otp_many",
+         {"several Luma3DS backups on the SD card - not taken",
+          "mehrere Backups von Luma3DS auf der SD-Karte – nicht übernommen"}},
         {"settings_name", {"User name", "Nutzername"}},
         {"settings_birthday", {"Birthday", "Geburtstag"}},
         {"settings_language", {"Language", "Sprache"}},
         {"settings_country", {"Country", "Land"}},
-        {"sys_settings_old", {"Settings: the 3DS app is too old for this - please update it",
-                              "Einstellungen: Die 3DS-Link-App ist dafür zu alt – bitte aktualisieren"}},
-        {"sys_settings_failed", {"Settings: could not be saved", "Einstellungen: konnten nicht gespeichert werden"}},
+        {"sys_settings_old",
+         {"Settings: the 3DS app is too old for this - please update it",
+          "Einstellungen: Die 3DS-Link-App ist dafür zu alt – bitte aktualisieren"}},
+        {"sys_settings_failed",
+         {"Settings: could not be saved", "Einstellungen: konnten nicht gespeichert werden"}},
         {"opt_save", {"Save when a game starts", "Spielstand beim Spielstart"}},
         {"opt_save_ask", {"Ask", "Fragen"}},
         {"opt_save_always", {"Always load from the 3DS", "Immer vom 3DS laden"}},
         {"opt_save_never", {"Never (use the PC save)", "Nie (Spielstand vom PC nutzen)"}},
-        {"opt_write", {"Write the save back to the 3DS when the game stops",
-                       "Spielstand beim Beenden auf den 3DS zurückschreiben"}},
-        {"opt_write_ask", {"Ask before writing to the 3DS", "Vor dem Schreiben auf den 3DS fragen"}},
-        {"opt_write_live", {"Also send it to the 3DS whenever the game saves",
-                            "Auch bei jedem Speichern im Spiel an den 3DS senden"}},
-        {"opt_backup_keep", {"Backups: keep the newest %1...", "Backups: die neuesten %1 behalten..."}},
-        {"opt_backup_keep_ask", {"How many of the newest backups of a game are kept:",
-                                 "Wie viele der neuesten Backups eines Spiels aufgehoben werden:"}},
-        {"opt_backup_days", {"Daily backups: keep %1 days played...",
-                             "Tägliche Backups: %1 Spieltage behalten..."}},
-        {"opt_backup_days_ask", {"Besides the newest backups, the first backup of each day the "
-                                 "game was played is kept, for this many such days (0 = none):",
-                                 "Zusätzlich zu den neuesten Backups wird das erste Backup jedes "
-                                 "Tages, an dem gespielt wurde, aufgehoben - für so viele Spieltage "
-                                 "(0 = keine):"}},
-        {"wifi_prio", {"WiFi priority (from the next connect)",
-                       "WLAN-Priorität (ab der nächsten Verbindung)"}},
+        {"opt_write",
+         {"Write the save back to the 3DS when the game stops",
+          "Spielstand beim Beenden auf den 3DS zurückschreiben"}},
+        {"opt_write_ask",
+         {"Ask before writing when the game stops", "Beim Beenden vor dem Schreiben fragen"}},
+        {"opt_write_live",
+         {"Also send it to the 3DS whenever the game saves",
+          "Auch bei jedem Speichern im Spiel an den 3DS senden"}},
+        {"opt_backup_keep",
+         {"Backups: keep the newest %1...", "Backups: die neuesten %1 behalten..."}},
+        {"opt_backup_keep_ask",
+         {"How many of the newest backups of a game are kept:",
+          "Wie viele der neuesten Backups eines Spiels aufgehoben werden:"}},
+        {"opt_backup_days",
+         {"Daily backups: keep %1 days played...", "Tägliche Backups: %1 Spieltage behalten..."}},
+        {"opt_backup_days_ask",
+         {"Besides the newest backups, the first backup of each day the "
+          "game was played is kept, for this many such days (0 = none):",
+          "Zusätzlich zu den neuesten Backups wird das erste Backup jedes "
+          "Tages, an dem gespielt wurde, aufgehoben - für so viele Spieltage "
+          "(0 = keine):"}},
+        {"wifi_prio",
+         {"WiFi priority (from the next connect)", "WLAN-Priorität (ab der nächsten Verbindung)"}},
         {"wifi_prio_0", {"Picture preferred (default)", "Bild bevorzugt (Standard)"}},
         {"top_quality", {"Quality", "Qualität"}},
         {"video_method", {"Method", "Verfahren"}},
-        {"video_method_h264", {"Video (H.264) - New 3DS only, smoother (default)",
-                               "Video (H.264) – nur New 3DS, flüssiger (Standard)"}},
-        {"video_method_tiles", {"Tiles - any 3DS, without loss",
-                                "Kacheln – jeder 3DS, verlustfrei"}},
+        {"video_method_h264",
+         {"Video (H.264) - New 3DS only, smoother (default)",
+          "Video (H.264) – nur New 3DS, flüssiger (Standard)"}},
+        {"video_method_tiles",
+         {"Tiles - any 3DS, without loss", "Kacheln – jeder 3DS, verlustfrei"}},
         {"top_quality_0", {"Sharper", "Schärfer"}},
         {"top_quality_1", {"Balanced (default)", "Ausgewogen (Standard)"}},
         {"top_quality_2", {"Smoother (less data)", "Flüssiger (weniger Daten)"}},
         {"wifi_prio_1", {"Picture low", "Bild niedrig"}},
         {"wifi_prio_2", {"Picture normal", "Bild normal"}},
-        {"opt_pc_input", {"Keyboard and controllers of the PC also work while the 3DS is connected",
-                          "Tastatur und Controller am PC auch bei verbundenem 3DS"}},
-        {"live_done", {"Save sent to the 3DS (checked)", "Spielstand an den 3DS gesendet (geprüft)"}},
-        {"live_stopped", {"Sending to the 3DS while playing stopped: %1",
-                          "Senden an den 3DS während des Spielens angehalten: %1"}},
+        {"opt_pc_input",
+         {"Keyboard and controllers of the PC also work while the 3DS is connected",
+          "Tastatur und Controller am PC auch bei verbundenem 3DS"}},
+        {"live_done",
+         {"Save sent to the 3DS (checked)", "Spielstand an den 3DS gesendet (geprüft)"}},
+        {"live_stopped",
+         {"Sending to the 3DS while playing stopped: %1",
+          "Senden an den 3DS während des Spielens angehalten: %1"}},
         {"write_title", {"Save to the 3DS", "Spielstand auf den 3DS"}},
-        {"write_ask", {"Write the save of this game back to the 3DS?\n\nThe save on the 3DS is "
-                       "kept as a backup on the PC first.",
-                       "Den Spielstand dieses Spiels auf den 3DS zurückschreiben?\n\nDer "
-                       "Spielstand auf dem 3DS wird vorher am PC als Backup aufgehoben."}},
-        {"write_no_3ds", {"The 3DS is not connected: the save was NOT written back to it.",
-                          "Der 3DS ist nicht verbunden: Der Spielstand wurde NICHT auf ihn "
-                          "zurückgeschrieben."}},
-        {"write_no_base", {"The save was not loaded from the 3DS, so it is not written back.",
-                           "Der Spielstand wurde nicht vom 3DS geladen, darum wird er nicht "
-                           "zurückgeschrieben."}},
+        {"write_ask",
+         {"Write the save of this game back to the 3DS?\n\nThe save on the 3DS is "
+          "kept as a backup on the PC first.",
+          "Den Spielstand dieses Spiels auf den 3DS zurückschreiben?\n\nDer "
+          "Spielstand auf dem 3DS wird vorher am PC als Backup aufgehoben."}},
+        {"write_no_3ds",
+         {"The 3DS is not connected: the save was NOT written back to it.",
+          "Der 3DS ist nicht verbunden: Der Spielstand wurde NICHT auf ihn "
+          "zurückgeschrieben."}},
+        {"write_no_base",
+         {"The save was not loaded from the 3DS, so it is not written back.",
+          "Der Spielstand wurde nicht vom 3DS geladen, darum wird er nicht "
+          "zurückgeschrieben."}},
         {"write_nothing", {"The 3DS has this save already", "Der 3DS hat diesen Spielstand schon"}},
-        {"write_checking", {"Checking the save on the 3DS...", "Prüfe den Spielstand auf dem 3DS..."}},
-        {"write_conflict", {"The save on the 3DS changed since it was loaded (played on the 3DS "
-                            "meanwhile?). Nothing was written; both saves are unchanged.",
-                            "Der Spielstand auf dem 3DS hat sich seit dem Laden geändert "
-                            "(zwischendurch auf dem 3DS gespielt?). Es wurde nichts geschrieben, "
-                            "beide Spielstände sind unverändert."}},
+        {"write_checking",
+         {"Checking the save on the 3DS...", "Prüfe den Spielstand auf dem 3DS..."}},
+        {"write_conflict",
+         {"The save on the 3DS changed since it was loaded (played on the 3DS "
+          "meanwhile?). Nothing was written; both saves are unchanged.",
+          "Der Spielstand auf dem 3DS hat sich seit dem Laden geändert "
+          "(zwischendurch auf dem 3DS gespielt?). Es wurde nichts geschrieben, "
+          "beide Spielstände sind unverändert."}},
         {"write_writing", {"Writing", "Schreibe"}},
-        {"restore_busy", {"A backup is being put back - start the game in a moment.",
-                          "Ein Backup wird gerade zurückgespielt - das Spiel gleich noch einmal starten."}},
-        {"write_changing", {"the game is saving right now - again in a moment",
-                            "das Spiel speichert gerade - gleich noch einmal"}},
-        {"write_protected", {"this game's save is never written to the 3DS",
-                             "der Spielstand dieses Spiels wird nie auf den 3DS geschrieben"}},
-        {"write_ext_failed", {"Extra data not written to the 3DS (%1). Backup: %2",
-                              "Extradaten nicht auf den 3DS geschrieben (%1). Backup: %2"}},
+        {"restore_busy",
+         {"A backup is being put back - start the game in a moment.",
+          "Ein Backup wird gerade zurückgespielt - das Spiel gleich noch einmal starten."}},
+        {"write_changing",
+         {"the game is saving right now - again in a moment",
+          "das Spiel speichert gerade - gleich noch einmal"}},
+        {"write_protected",
+         {"this game's save is never written to the 3DS",
+          "der Spielstand dieses Spiels wird nie auf den 3DS geschrieben"}},
+        {"write_ext_failed",
+         {"Extra data not written to the 3DS (%1). Backup: %2",
+          "Extradaten nicht auf den 3DS geschrieben (%1). Backup: %2"}},
         {"write_ext_failed_save_ok",
          {"Save written to the 3DS, but not its extra data (%1). Backup: %2",
           "Spielstand auf dem 3DS, Extradaten aber nicht (%1). Backup: %2"}},
         {"write_verifying", {"Checking what was written...", "Prüfe das Geschriebene..."}},
-        {"write_verify_failed", {"what was written did not check out; the 3DS keeps its save",
-                                 "das Geschriebene stimmte nicht; der 3DS behält seinen Spielstand"}},
-        {"save_write_3ds_failed", {"writing to the 3DS failed", "Schreiben auf den 3DS fehlgeschlagen"}},
-        {"write_done", {"Save written back to the 3DS (checked)",
-                        "Spielstand auf den 3DS zurückgeschrieben (geprüft)"}},
-        {"write_failed", {"The save could not be written to the 3DS:\n%1",
-                          "Der Spielstand konnte nicht auf den 3DS geschrieben werden:\n%1"}},
-        {"repair", {"Repair the save on the 3DS (\"save damaged\")...",
-                    "Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)..."}},
-        {"repair_ask", {"Delete the secure value of the save of %1 on the 3DS?\n\nUse this when "
-                        "the game on the 3DS calls a save written back from Azahar damaged. The "
-                        "save itself is not changed.",
-                        "Den Prüfwert (Secure Value) des Spielstands von %1 auf dem 3DS "
-                        "löschen?\n\nDas hilft, wenn das Spiel auf dem 3DS einen von Azahar "
-                        "zurückgeschriebenen Spielstand als defekt meldet. Der Spielstand selbst "
-                        "wird nicht verändert."}},
-        {"repair_busy", {"The 3DS is just reading or writing a save. Try again in a moment.",
-                         "Auf dem 3DS wird gerade ein Spielstand gelesen oder geschrieben. Gleich noch einmal versuchen."}},
-        {"repair_none", {"No game yet: load a save from the 3DS first.",
-                         "Noch kein Spiel: zuerst einen Spielstand vom 3DS laden."}},
-        {"repair_done", {"Done - start the game on the 3DS", "Erledigt - jetzt das Spiel auf dem 3DS starten"}},
-        {"repair_failed", {"Did not work (%1). Is the 3DS connected and the app up to date?",
-                           "Hat nicht geklappt (%1). Ist der 3DS verbunden und die App aktuell?"}},
+        {"write_verify_failed",
+         {"what was written did not check out; the 3DS keeps its save",
+          "das Geschriebene stimmte nicht; der 3DS behält seinen Spielstand"}},
+        {"save_write_3ds_failed",
+         {"writing to the 3DS failed", "Schreiben auf den 3DS fehlgeschlagen"}},
+        {"write_done",
+         {"Save written back to the 3DS (checked)",
+          "Spielstand auf den 3DS zurückgeschrieben (geprüft)"}},
+        {"write_failed",
+         {"The save could not be written to the 3DS:\n%1",
+          "Der Spielstand konnte nicht auf den 3DS geschrieben werden:\n%1"}},
+        {"repair",
+         {"Repair the save on the 3DS (\"save damaged\")...",
+          "Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)..."}},
+        {"repair_ask",
+         {"Delete the secure value of the save of %1 on the 3DS?\n\nUse this when "
+          "the game on the 3DS calls a save written back from Azahar damaged. The "
+          "save itself is not changed.",
+          "Den Prüfwert (Secure Value) des Spielstands von %1 auf dem 3DS "
+          "löschen?\n\nDas hilft, wenn das Spiel auf dem 3DS einen von Azahar "
+          "zurückgeschriebenen Spielstand als defekt meldet. Der Spielstand selbst "
+          "wird nicht verändert."}},
+        {"repair_busy",
+         {"The 3DS is just reading or writing a save. Try again in a moment.",
+          "Auf dem 3DS wird gerade ein Spielstand gelesen oder geschrieben. Gleich noch einmal "
+          "versuchen."}},
+        {"repair_none",
+         {"No game yet: load a save from the 3DS first.",
+          "Noch kein Spiel: zuerst einen Spielstand vom 3DS laden."}},
+        {"repair_done",
+         {"Done - start the game on the 3DS", "Erledigt - jetzt das Spiel auf dem 3DS starten"}},
+        {"repair_failed",
+         {"Did not work (%1). Is the 3DS connected and the app up to date?",
+          "Hat nicht geklappt (%1). Ist der 3DS verbunden und die App aktuell?"}},
         {"miisync", {"Take the Miis from the 3DS now", "Miis jetzt vom 3DS übernehmen"}},
-        {"mii_done", {"Miis taken from the 3DS (Mii Maker)", "Miis vom 3DS übernommen (Mii-Maker)"}},
-        {"mii_same", {"The Miis are already the same as on the 3DS",
-                      "Die Miis sind schon dieselben wie auf dem 3DS"}},
-        {"mii_failed", {"Could not read the Miis from the 3DS (%1)",
-                        "Konnte die Miis nicht vom 3DS lesen (%1)"}},
-        {"mii_old_app", {"For the Miis, please update the 3DS Link app on the 3DS",
-                         "Für die Miis bitte die 3DS-Link-App auf dem 3DS aktualisieren"}},
+        {"mii_done",
+         {"Miis taken from the 3DS (Mii Maker)", "Miis vom 3DS übernommen (Mii-Maker)"}},
+        {"mii_same",
+         {"The Miis are already the same as on the 3DS",
+          "Die Miis sind schon dieselben wie auf dem 3DS"}},
+        {"mii_failed",
+         {"Could not read the Miis from the 3DS (%1)", "Konnte die Miis nicht vom 3DS lesen (%1)"}},
+        {"mii_old_app",
+         {"For the Miis, please update the 3DS Link app on the 3DS",
+          "Für die Miis bitte die 3DS-Link-App auf dem 3DS aktualisieren"}},
     };
     const bool german = Language() == "de";
     const auto it = texts.find(key);
@@ -1326,8 +1499,12 @@ bool Client::RequestLocked(uint16_t cmd, const void* payload, uint32_t len, uint
                          : (cmd == LINK_CMD_POLLEVENT || cmd == LINK_CMD_PING) ? 4000
                          : cmd == LINK_CMD_HELLO                                ? 3000
                                                                                  : 30000;
-        ok = RecvAll(s, &r, sizeof(r), wait, &tcp_abort) && r.magic == LINK_MAGIC && r.seq == h.seq &&
-             r.cmd == (cmd | LINK_RESP) && r.len <= LINK_MAX_PAYLOAD;
+        // (while the 3DS copies a game to another emulator, it answers late and sends no buttons)
+        slow_request = wait > 4000;
+        const bool answered = RecvAll(s, &r, sizeof(r), wait, &tcp_abort);
+        slow_request = false;
+        ok = answered && r.magic == LINK_MAGIC && r.seq == h.seq && r.cmd == (cmd | LINK_RESP) &&
+             r.len <= LINK_MAX_PAYLOAD;
         if (ok) {
             std::vector<uint8_t> tmp(r.len);
             ok = r.len == 0 || RecvAll(s, tmp.data(), r.len, std::min(wait, 10000), &tcp_abort);
@@ -2597,10 +2774,15 @@ void Client::Worker(std::string host) {
                         std::scoped_lock lock{console_mutex};
                         // drop reordered packets (with wrap-around) - before anything of them
                         // is used: an old packet must not switch the flags back for a moment
-                        if (have_packet && static_cast<uint32_t>(pkt.id - last_packet_id) > 0x7FFFFFFFu) {
+                        // (the active and the waiting emulators get packets with numbers of their
+                        // own: never compared with each other)
+                        const bool pkt_idle = (pkt.flags & LINK_INPUT_IDLE) != 0;
+                        if (have_packet && last_packet_idle == pkt_idle &&
+                            static_cast<uint32_t>(pkt.id - last_packet_id) > 0x7FFFFFFFu) {
                             continue;
                         }
                         have_packet = true;
+                        last_packet_idle = pkt_idle;
                         last_packet_id = pkt.id;
                         console.known = true;
                         const uint32_t bat = pkt.status & 0xFF;
@@ -2616,7 +2798,10 @@ void Client::Worker(std::string host) {
                     // echo - only the state of the console
                     top_wanted = (pkt.flags & LINK_INPUT_TOP) != 0;
                     bottom_off = (pkt.flags & LINK_INPUT_NOBOTTOM) != 0;
-                    menu_pause = (pkt.flags & LINK_INPUT_MENU) != 0;
+                    // (another emulator took over: a game paused by the menu stays paused)
+                    if ((pkt.flags & LINK_INPUT_IDLE) == 0) {
+                        menu_pause = (pkt.flags & LINK_INPUT_MENU) != 0;
+                    }
                     WantLinkTurbo((pkt.flags & LINK_INPUT_FASTFWD) != 0 &&
                                       (pkt.flags & LINK_INPUT_IDLE) == 0,
                                   (pkt.flags & LINK_INPUT_FFMUTE) != 0);
@@ -2855,8 +3040,11 @@ void Client::Worker(std::string host) {
                 // 50 ms) and no answer to any request - gone (closed, asleep, out of reach),
                 // even while a long request holds the connection and events cannot be asked for
                 const int64_t now = NowMs();
-                if (now - connected_ms > 3000 && now - last_input_at.load() > 3000 &&
-                    now - last_reply_ms.load() > 3000) {
+                // (20 s while a request waits that may take long: the 3DS copies a game to another
+                // emulator then)
+                const int64_t silent = slow_request ? 20000 : 3000;
+                if (now - connected_ms > silent && now - last_input_at.load() > silent &&
+                    now - last_reply_ms.load() > silent) {
                     lost_silent = true;
                     break;
                 }
@@ -2876,10 +3064,13 @@ void Client::Worker(std::string host) {
         input_thread.join();
         const double join_s =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - join_start).count();
-        Log(fmt::format("connection over ({}{}), knocking again", lost_by_lid ? "the 3DS was closed" :
-                        stop_requested ? "disconnected here" :
-                        lost_silent ? "no sign of life from the 3DS for 3 s" : "lost",
-                        join_s > 1.0 ? fmt::format(", its threads took {:.1f} s to end", join_s) : ""));
+        Log(fmt::format("connection over ({}{}), knocking again",
+                        lost_by_lid      ? "the 3DS was closed"
+                        : stop_requested ? "disconnected here"
+                        : lost_silent    ? "no sign of life from the 3DS"
+                                         : "lost",
+                        join_s > 1.0 ? fmt::format(", its threads took {:.1f} s to end", join_s)
+                                     : ""));
         failed_tries = 0;
         if (!stop_requested) {
             // closed or lost: fast knocking for a while, timed from here
@@ -3068,9 +3259,11 @@ void Client::VideoWorker() {
                 h264_key_why |= kKeyReceipts;
             }
             // the colours: once the picture stood still a while, compare what the 3DS shows
-            if (calib_state < 2 && calib_tries < 6 && !got_frame && !h264_force_key && !h264_dirty &&
-                !h264_loss_since_key && !last_frame.empty() && NowMs() - h264_changed_ms > 1500 &&
-                NowMs() - h264_key_ms > 500 && NowMs() - calib_last_ms > 3000) {
+            // (only with the bottom screen alone: another picture size cannot be compared)
+            if (last_frame_mode == 0 && calib_state < 2 && calib_tries < 6 && !got_frame &&
+                !h264_force_key && !h264_dirty && !h264_loss_since_key && !last_frame.empty() &&
+                NowMs() - h264_changed_ms > 1500 && NowMs() - h264_key_ms > 500 &&
+                NowMs() - calib_last_ms > 3000) {
                 CalibrateColors();
             }
             if (got_frame) {
@@ -3114,8 +3307,11 @@ void Client::VideoWorker() {
             tile_held = true;
             const int64_t since = static_cast<int64_t>(tile_last_emu - tile_sent_emu);
             send_now = since >= tile_div || since < 0; // (< 0: Azahar started over)
-        } else if (tile_held && got_frame) {
-            send_now = static_cast<int64_t>(h264_emu_frame - tile_sent_emu) >= 2 * tile_div;
+        } else if (tile_held) {
+            // (no frames any more: Azahar is paused - the newest picture goes nevertheless)
+            send_now = got_frame
+                           ? static_cast<int64_t>(h264_emu_frame - tile_sent_emu) >= 2 * tile_div
+                           : NowMs() - tiles_sent_ms >= 110;
         }
         if (send_now) {
             tile_held = false;
@@ -5175,13 +5371,12 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     // make up to 120 a second (in melonDS-Link 90 a second choked the WiFi, 12.12.: 16 % lost,
     // key frames, the picture 0.5 s behind). The newest picture goes later instead (dirty).
     {
-        static int64_t last_send_ms = 0;
-        const int64_t t = static_cast<int64_t>(NowMs());
-        if (!h264_force_key && last_send_ms && t - last_send_ms < 14 && t >= last_send_ms) {
-            h264_dirty = true;
-            return;
+        // By a schedule, and only counting pictures that really went out: "14 ms since the last
+        // one" threw away every picture that came a little early.
+        const int64_t t = NowMs();
+        if (!h264_force_key && t + 10 < h264_free_at && h264_free_at - t < 100) {
+            return; // (stays dirty)
         }
-        last_send_ms = t;
     }
     // with the top screen: sharper / balanced / smoother (how coarse, effort; the rate: see
     // H264RateMax)
@@ -5455,11 +5650,13 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
     }
     // 30 a second: a new picture only every second frame of Azahar (the one in between
     // is skipped; if nothing follows it, it goes out with the next frame)
+    // (nothing follows for long when Azahar is paused: then it goes now)
     if (!force && h264_half && h264_emu_frame >= h264_sent_emu &&
-        h264_emu_frame < h264_sent_emu + 2) {
+        h264_emu_frame < h264_sent_emu + 2 && NowMs() - h264_changed_ms < 100) {
         return;
     }
     h264_sent_emu = h264_emu_frame;
+    h264_free_at = std::max<int64_t>(h264_free_at, NowMs()) + 16;
     if (h264_dirty) {
         h264_changed_ms = now_ms;
         h264_settled = false;

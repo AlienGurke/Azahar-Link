@@ -93,6 +93,7 @@ private:
     void LimitFramesAheadOfGpu() override;
     void RenderScreenshot();
     void RenderLinkCapture();
+    void HandOverLinkCapture();
     void ReleaseLinkCapture();
     void RenderScreenshotWithStagingCopy();
     bool TryRenderScreenshotWithHostMemory();

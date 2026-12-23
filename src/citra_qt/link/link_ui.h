@@ -134,6 +134,7 @@ private:
     static bool write_live;     // also whenever the game saves (while playing)
     static bool live_ok;        // writes while playing go on for this game
     static bool live_wrote;     // something was written while playing (backup made)
+    uint32_t live_connection = 0; // the connection the write going on began with
     static u64 live_fp;         // Azahar's save files as last seen
     static qint64 live_changed_at, live_last_write;
     qint64 live_checked_at = 0;

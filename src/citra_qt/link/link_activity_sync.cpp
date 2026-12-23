@@ -92,6 +92,11 @@ Io Call(const Transport& t, uint16_t cmd, const std::vector<uint8_t>& in, uint16
     return status == LINK_OK ? Io::Ok : Io::Status;
 }
 
+/// a plain name from the 3DS (never a path: a file of that name is written here)
+bool SafeName(const std::string& n) {
+    return !n.empty() && n != "." && n != ".." && n.find_first_of("/\\:") == std::string::npos;
+}
+
 Io ListRemote(const Transport& t, const std::string& path,
               std::vector<std::pair<std::string, std::pair<bool, uint64_t>>>& out) {
     out.clear();
@@ -110,9 +115,11 @@ Io ListRemote(const Transport& t, const std::string& path,
             break;
         }
         const uint64_t size = e.size;
-        out.push_back({std::string(reinterpret_cast<const char*>(resp.data() + o), e.nameLen),
-                       {e.isDir != 0, size}});
+        std::string name(reinterpret_cast<const char*>(resp.data() + o), e.nameLen);
         o += e.nameLen;
+        if (SafeName(name) && size <= 64 * 1024 * 1024) { // (the biggest is a few MB)
+            out.push_back({std::move(name), {e.isDir != 0, size}});
+        }
     }
     return Io::Ok;
 }
@@ -459,6 +466,22 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 const bool moved_on =
                     lp == l.end() || (rp != r.end() && lp->second != rp->second);
                 down = ToCopy(r, l, moved_on);
+                if (lp != l.end() && (rp == r.end() || rp->second < lp->second)) {
+                    // the 3DS began anew (new SD card, folder gone): its log goes back 73,000
+                    // entries at most, this PC's copy further - never replaced by a shorter one
+                    static bool told = false; // (every exchange comes here)
+                    if (!told) {
+                        told = true;
+                        log.push_back("play time: the 3DS's play history is shorter than the copy "
+                                      "here - the copy stays");
+                    }
+                    down.erase(std::remove_if(down.begin(), down.end(),
+                                              [](const std::string& name) {
+                                                  return name == "playhistory.bin" ||
+                                                         name == "clock.txt" || name == "steps.bin";
+                                              }),
+                               down.end());
+                }
             }
         } else {
             const uint64_t lp = Progress(l), rp = Progress(r);
@@ -535,13 +558,26 @@ void Exchange(const Transport& t, const Config& c, bool copy_all, const std::str
                 std::vector<uint8_t> old;
                 uint16_t st = 0;
                 if (ReadLocal(lpath, old) && old.size() == have->second) {
-                    const Io res = ReadTail(t, rpath, have->second, it->second, data, st);
+                    // (from a little before the end on: only the same history goes on here)
+                    const uint64_t check = std::min<uint64_t>(384, have->second - 16);
+                    const Io res = ReadTail(t, rpath, have->second - check, it->second, data, st);
                     if (res == Io::Lost) {
                         n.lost = true;
                         return;
                     }
+                    if (res == Io::Ok &&
+                        (data.size() < check ||
+                         !std::equal(data.begin(), data.begin() + check, old.end() - check))) {
+                        static bool told_other = false;
+                        if (!told_other) {
+                            told_other = true;
+                            log.push_back("play time: the 3DS's play history is another one than "
+                                          "the copy here - the copy stays");
+                        }
+                        continue;
+                    }
                     if (res == Io::Ok) {
-                        old.insert(old.end(), data.begin(), data.end());
+                        old.insert(old.end(), data.begin() + check, data.end());
                         if (WriteLocal(lpath, old, c.tag)) {
                             n.down++;
                             continue;

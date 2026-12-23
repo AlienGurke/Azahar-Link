@@ -482,6 +482,7 @@ private:
     int64_t ack_progress_ms = 0;    // when the receipts last went further (0: none yet)
     bool h264_stalled = false;
     int64_t h264_stall_since = 0;
+    int64_t h264_free_at = 0;  // when the next picture may go (at most ~60 a second)
     int64_t h264_probe_ms = 0; // when a packet last went again during it (ProbeStall)
     uint32_t stats_probes = 0;
     uint64_t stats_stalls = 0, stats_stall_ms = 0, stats_stall_held = 0;
@@ -515,6 +516,8 @@ private:
     ConsoleState console;
     uint32_t last_packet_id = 0;
     bool have_packet = false;
+    bool last_packet_idle = false;         // (console_mutex)
+    std::atomic<bool> slow_request{false}; // waiting for the answer to a request that may take long
 
     std::mutex session_mutex;
     std::string game_name;

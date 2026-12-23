@@ -1187,16 +1187,21 @@ void RendererVulkan::SwapBuffers() {
         secondary_window->PollEvents();
     }
 #endif
+    const auto link_slot_before = link_slot;
     RenderLinkCapture();
 
-    // Submit the work of a skipped frame without waiting for the GPU.
-    if (!screenRendered) {
+    // Submit the work of a skipped frame without waiting for the GPU. The 3DS's picture at once
+    // too: it was drawn after the window's work went to the GPU, so it went only with the next
+    // frame and was handed over another one later (~33 ms after it was drawn)
+    if (!screenRendered || link_slot != link_slot_before) {
         scheduler.Flush();
     }
 
     system.perf_stats->EndSwap();
     rasterizer.TickFrame();
     EndFrame();
+    // (done meanwhile, as a rule: EndFrame waits for the frame limiter)
+    HandOverLinkCapture();
 }
 
 void RendererVulkan::LimitFramesAheadOfGpu() {
@@ -1218,13 +1223,13 @@ void RendererVulkan::RenderScreenshot() {
     settings.screenshot_complete_callback(false);
 }
 
-void RendererVulkan::RenderLinkCapture() {
+void RendererVulkan::HandOverLinkCapture() {
     auto& capture = VideoCore::GetLinkCapture();
-    const u32 mode = capture.Mode();
-    const u32 width = VideoCore::LinkCapture::WidthOf(mode);
-    const u32 height = VideoCore::LinkCapture::HeightOf(mode);
-    const vk::DeviceSize size = vk::DeviceSize{width} * height * 4;
-
+    if (std::none_of(link_buffers.begin(), link_buffers.end(),
+                     [](const LinkBuffer& b) { return b.pending; })) {
+        return;
+    }
+    scheduler.GetMasterSemaphore()->Refresh();
     // hand over the pictures the GPU has finished meanwhile (never wait for it)
     const bool bgra = main_present_window.GetSurfaceFormat() != vk::Format::eR8G8B8A8Unorm;
     // oldest first (link_slot is the next to be used, so the oldest)
@@ -1240,6 +1245,16 @@ void RendererVulkan::RenderLinkCapture() {
         capture.Submit(buf.mapped, buf.width, buf.height, bgra, false, buf.frame, buf.mode);
         buf.pending = false;
     }
+}
+
+void RendererVulkan::RenderLinkCapture() {
+    auto& capture = VideoCore::GetLinkCapture();
+    const u32 mode = capture.Mode();
+    const u32 width = VideoCore::LinkCapture::WidthOf(mode);
+    const u32 height = VideoCore::LinkCapture::HeightOf(mode);
+    const vk::DeviceSize size = vk::DeviceSize{width} * height * 4;
+
+    HandOverLinkCapture();
 
     // off, or the size changed (top screen on/off): everything is made anew once the
     // pictures under way are handed over
