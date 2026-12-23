@@ -68,7 +68,16 @@ OsdBox::OsdBox(QWidget* parent) : QWidget(parent) {
     setFont(f);
 }
 
-void OsdBox::SetLines(const QStringList& new_lines, QColor new_color) {
+int OsdBox::LineHeight() const {
+    return fontMetrics().height();
+}
+
+int OsdBox::LineX(const QString& line) const {
+    return align_right ? width() - kPadding - 2 - fontMetrics().horizontalAdvance(line) : kPadding;
+}
+
+void OsdBox::SetLines(const QStringList& new_lines, QColor new_color, bool right) {
+    align_right = right;
     if (new_lines == lines && new_color == color) {
         return;
     }
@@ -93,7 +102,7 @@ void OsdBox::SetLines(const QStringList& new_lines, QColor new_color) {
         QPainterPath path;
         int y = kPadding + fm.ascent();
         for (const QString& l : lines) {
-            path.addText(kPadding, y, font(), l);
+            path.addText(LineX(l), y, font(), l);
             y += fm.height();
         }
         QBitmap mask(size());
@@ -120,7 +129,7 @@ void OsdBox::paintEvent(QPaintEvent*) {
     const QFontMetrics fm = fontMetrics();
     int y = kPadding + fm.ascent();
     for (const QString& l : lines) {
-        p.drawText(kPadding, y, l);
+        p.drawText(LineX(l), y, l);
         y += fm.height();
     }
 }
@@ -138,10 +147,12 @@ Osd::Osd(QWidget* render_) : render(render_) {
 
 Osd::~Osd() = default; // the boxes belong to the render widget
 
-void Osd::SetStatus(const QStringList& lines, int mode) {
+void Osd::SetStatus(const QStringList& lines, int mode, int extra) {
+    status_extra = extra;
     status_mode = lines.isEmpty() ? 0 : mode;
     // much dimmer when it moves (OLED), as in melonDS-Link
-    status->SetLines(lines, mode >= 2 ? QColor(0x78, 0x78, 0x78) : QColor(0xD0, 0xD0, 0xD0));
+    status->SetLines(lines, mode >= 2 ? QColor(0x78, 0x78, 0x78) : QColor(0xD0, 0xD0, 0xD0),
+                     true);
 }
 
 void Osd::AddMessage(const QString& text) {
@@ -189,7 +200,8 @@ void Osd::Update() {
         const double t = now / 1000.0;
         if (status_mode == 3) {
             // a bigger area: down to 6 times its height, 60 pixels to the side, zigzag
-            const int range_y = std::max(0, std::min(status->height() * 6, h / 3 - status->height()));
+            const int height = status->height() - status_extra * status->LineHeight();
+            const int range_y = std::max(0, std::min(height * 6, h / 3 - height));
             const int range_x = 60;
             const auto zigzag = [](double t_, double period) {
                 const double p = std::fmod(t_, period) / period;

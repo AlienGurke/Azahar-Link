@@ -19,7 +19,9 @@ class OsdBox : public QWidget {
 public:
     explicit OsdBox(QWidget* parent);
     /// Lines, their colour; the box takes the size it needs.
-    void SetLines(const QStringList& lines, QColor color);
+    /// right: the lines end at the right edge (a wider one does not move the others)
+    void SetLines(const QStringList& lines, QColor color, bool right = false);
+    int LineHeight() const;
     QStringList Lines() const {
         return lines;
     }
@@ -29,7 +31,10 @@ protected:
 
 private:
     QStringList lines;
+    int LineX(const QString& line) const;
+
     QColor color;
+    bool align_right = false;
 };
 
 /// The three on one render widget: status, messages, black.
@@ -41,7 +46,8 @@ public:
 
     /// Status lines (empty = none). mode 1 fixed, 2 moving a little, 3 wandering over a
     /// bigger area (as in melonDS-Link).
-    void SetStatus(const QStringList& lines, int mode);
+    /// extra: how many lines at the end come and go (the others keep their place)
+    void SetStatus(const QStringList& lines, int mode, int extra = 0);
     /// A message for a few seconds (several stack up).
     void AddMessage(const QString& text);
     /// All black (the 3DS is closed and the game paused).
@@ -56,6 +62,7 @@ private:
     OsdBox* messages;
     QWidget* black;
     int status_mode = 0;
+    int status_extra = 0;
     struct Message {
         QString text;
         qint64 until;

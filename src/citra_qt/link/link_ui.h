@@ -101,6 +101,7 @@ private:
     bool blackout = false;
     int status_mode = 0;      // 0 off, 1 always, 2 moving, 3.. every 5/10/20/30/60 min, 8 wandering
     bool status_battery = true, status_wifi = true, status_big_only = true;
+    bool status_ff = false; // fast forward from the 3DS as a line below them
     bool paused_by_loss = false, paused_by_lid = false;
     bool lid_only = false;       // closed during the game, not with the menu open
     bool paused_by_menu = false; // the 3DS Link menu is open (its setting on the 3DS)

@@ -408,6 +408,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
         status_mode = std::clamp(settings->value(QStringLiteral("status_mode"), 0).toInt(), 0, 8);
         status_battery = settings->value(QStringLiteral("status_battery"), true).toBool();
         status_wifi = settings->value(QStringLiteral("status_wifi"), true).toBool();
+        status_ff = settings->value(QStringLiteral("status_ff"), false).toBool();
         status_big_only = settings->value(QStringLiteral("status_big_only"), true).toBool();
         QMenu* sm = add_menu(pc_menu, "status_menu");
         connect(sm, &QMenu::aboutToShow, this, [this, sm] {
@@ -448,6 +449,7 @@ LinkUi::LinkUi(QMainWindow* window_) : QObject(window_), window(window_) {
             };
             line("status_show_battery", status_battery, "status_battery");
             line("status_show_wifi", status_wifi, "status_wifi");
+            line("osd_ff", status_ff, "status_ff");
             sm->addSeparator();
             line("status_big_only", status_big_only, "status_big_only");
         });
@@ -1557,14 +1559,6 @@ void LinkUi::Console() {
             shown = 1;
         }
     }
-    // fast forward from the 3DS: always a line - switched on by a double tap it is easily
-    // forgotten (and its sound may be off)
-    if (const int ff = client.FastForward(); ff != 0 && running && st == State::Connected) {
-        lines.append(Q(ff == 2 ? "osd_ff_mute" : "osd_ff"));
-        if (!shown) {
-            shown = 1;
-        }
-    }
     if (status_shown) {
         if (status_battery) {
             QString bat = cs.battery >= 0 ? QStringLiteral("%1 %").arg(cs.battery) : QStringLiteral("?");
@@ -1579,7 +1573,18 @@ void LinkUi::Console() {
             lines.append(Q("osd_wifi").replace(QStringLiteral("%1"), w));
         }
     }
-    osd->SetStatus(lines, shown);
+    // fast forward from the 3DS (setting): below the others, so they keep their place
+    int extra = 0;
+    if (const int ff = client.FastForward(); status_ff && ff != 0 && running && !paused &&
+                                             st == State::Connected &&
+                                             (!status_big_only || WindowBig())) {
+        lines.append(Q(ff == 2 ? "osd_ff_mute" : "osd_ff"));
+        extra = lines.size() > 1 ? 1 : 0;
+        if (!shown) {
+            shown = 1;
+        }
+    }
+    osd->SetStatus(lines, shown, extra);
     // closed and paused: everything black if wanted (nothing lit on an OLED)
     osd->SetBlackout(blackout && paused_by_lid && running);
     osd->Update();
