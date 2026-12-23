@@ -3035,7 +3035,11 @@ void Client::VideoWorker() {
             // the 3DS lost a frame it could not rebuild: a key frame at once. It keeps asking
             // until one arrived, so not again before the last one could have arrived (it goes out
             // in ~25 ms, the answer comes back in ~15-30 ms)
-            if (h264_key_wanted.exchange(false) && NowMs() - h264_key_ms >= 70 &&
+            // (none of it confirmed yet: it is on its way still, or waits in a gap of the WiFi)
+            const bool key_on_way =
+                ack_progress_ms != 0 && static_cast<int32_t>(h264_key_seq - ack_progress_seq) > 0;
+            if (h264_key_wanted.exchange(false) &&
+                NowMs() - h264_key_ms >= (key_on_way ? 200 : 70) &&
                 !h264_force_key) {
                 h264_force_key = true;
                 h264_key_why |= kKeyAsked;
@@ -3285,8 +3289,8 @@ void Client::KeepForResend(const std::vector<uint8_t>& pk) {
 }
 
 // The 3DS asks for packets again (input thread). Each goes at most twice, and not again
-// within 10 ms (the same request may come twice); only packets sent in the last 300 ms (the
-// 3DS waits ~30 ms for them); at most 48 every 100 ms (~0.7 MB/s on top of the picture at
+// within 10 ms (the same request may come twice); only packets sent in the last 500 ms (the
+// 3DS waits ~30 ms for them, but a gap of the WiFi may lie in between, see ProbeStall); at most 48 every 100 ms (~0.7 MB/s on top of the picture at
 // worst - a WiFi that loses that much needs less data, not more). The ones picked are noted
 // for ProcessAcks: it waits for their receipt instead of counting them lost.
 void Client::PickResends(const LinkVideoNack& nk, std::vector<std::vector<uint8_t>>& out) {
@@ -3340,7 +3344,7 @@ void Client::PickResends(const LinkVideoNack& nk, std::vector<std::vector<uint8_
         stats_nack_seqs += static_cast<uint32_t>(n);
         for (size_t i = 0; i < n; i++) {
             ResendSlot& sl = resend_ring[seqs[i] % kResendRing];
-            if (!sl.valid || sl.seq != seqs[i] || now - sl.sent_ms > 300) {
+            if (!sl.valid || sl.seq != seqs[i] || now - sl.sent_ms > 500) {
                 stats_resent_old++;
                 continue;
             }
@@ -3399,6 +3403,48 @@ void Client::SendResends(const std::vector<std::vector<uint8_t>>& out) {
         sent++;
     }
     stats_resent += sent;
+}
+
+// During a dropout nothing new goes out, and if the packets on their way are really lost, the
+// 3DS never learns of it: it sees a gap only by a packet behind it, and with nothing new to
+// confirm its receipts stand still - until the packets counted as lost after 400 ms, although
+// the WiFi was back long before. So every 40 ms one packet that went out already goes again:
+// the newest the 3DS can still ask the ones before it for (32 at once). When the WiFi is back,
+// the 3DS asks at once and its receipt ends the dropout. One it has already does no harm.
+void Client::ProbeStall(int64_t now) {
+    if (!nack_3ds || now - h264_probe_ms < 40) {
+        return;
+    }
+    h264_probe_ms = now;
+    uint32_t seq = 0;
+    bool have = false;
+    for (const SentPacket& p : in_flight) {
+        if (p.sent_ms > now - 80) {
+            break;
+        }
+        const int32_t d = static_cast<int32_t>(p.seq - ack_progress_seq);
+        if (p.h264 && d > 0 && d <= 33) {
+            seq = p.seq;
+            have = true;
+        }
+    }
+    if (!have) {
+        return;
+    }
+    std::vector<std::vector<uint8_t>> out;
+    {
+        std::scoped_lock lock{resend_mutex};
+        if (resend_ring.empty()) {
+            return;
+        }
+        const ResendSlot& sl = resend_ring[seq % kResendRing];
+        if (!sl.valid || sl.seq != seq) {
+            return;
+        }
+        out.emplace_back(sl.bytes.begin(), sl.bytes.begin() + sl.len);
+    }
+    SendResends(out);
+    stats_probes++;
 }
 
 // How long the 3DS takes to confirm a packet. The shortest of the last seconds is the
@@ -4970,6 +5016,11 @@ void Client::VideoStats(int64_t now) {
     stats_lost_data = stats_lost_parity = 0;
     stats_resent_ok = stats_resent_lost = 0;
     stats_rate_cuts = stats_rate_ups = 0;
+    if (stats_probes) {
+        Log(fmt::format("video: {} packets sent again to look whether the WiFi is back",
+                        stats_probes));
+    }
+    stats_probes = 0;
     stats_stalls = stats_stall_ms = stats_stall_held = 0;
 }
 
@@ -5364,6 +5415,7 @@ void Client::SendH264(const std::vector<uint16_t>& frame, uint32_t mode) {
         if (h264_dirty || h264_force_key) {
             stats_stall_held++;
         }
+        ProbeStall(rate_now);
         return; // (a key frame asked for stays due: h264_force_key is left as it is)
     }
     if (h264_stalled) {

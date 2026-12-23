@@ -321,6 +321,7 @@ private:
     /// ProcessAcks. Sending is left to the caller, after the buttons of the same moment
     void PickResends(const LinkVideoNack& nk, std::vector<std::vector<uint8_t>>& out);
     void SendResends(const std::vector<std::vector<uint8_t>>& out);
+    void ProbeStall(int64_t now);
     void KeepForResend(const std::vector<uint8_t>& pk); // sender thread, for each packet sent
     void StopH264Sender();
     void VideoStats(int64_t now);
@@ -477,6 +478,8 @@ private:
     int64_t ack_progress_ms = 0;    // when the receipts last went further (0: none yet)
     bool h264_stalled = false;
     int64_t h264_stall_since = 0;
+    int64_t h264_probe_ms = 0; // when a packet last went again during it (ProbeStall)
+    uint32_t stats_probes = 0;
     uint64_t stats_stalls = 0, stats_stall_ms = 0, stats_stall_held = 0;
     double h264_pace = 3.0e6;       // bytes a second a frame goes out at (see SendH264)
     bool h264_loss_since_key = true; // a data packet the 3DS could not rebuild since the last key frame

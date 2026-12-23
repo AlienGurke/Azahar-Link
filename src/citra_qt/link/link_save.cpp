@@ -333,7 +333,7 @@ void PruneBackups(const fs::path& title_dir) {
     }
     std::vector<std::pair<std::string, size_t>> first_of_day; // newest day first
     for (size_t i = dirs.size(); i-- > 0;) {
-        const std::string day = dirs[i].filename().string().substr(0, 10);
+        const std::string day = FromPath(dirs[i].filename()).substr(0, 10);
         if (!first_of_day.empty() && first_of_day.back().first == day) {
             first_of_day.back().second = i; // an earlier one of the same day
         } else {
@@ -601,7 +601,8 @@ u64 SaveFingerprint(u64 program_id, u64 extdata_id) {
         std::error_code ec;
         for (auto it = fs::recursive_directory_iterator(dir, ec);
              !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            const std::string rel = it->path().lexically_relative(dir).generic_string();
+            // (never generic_string: names outside the PC's code page throw there)
+            const std::string rel = FromPath(it->path().lexically_relative(dir).generic_u8string());
             mix(rel.data(), rel.size());
             if (it->is_regular_file(ec)) {
                 const u64 size = it->file_size(ec);
@@ -1328,7 +1329,7 @@ std::vector<SaveBackup> ListBackups(u64 program_id) {
     };
     std::vector<uint64_t> seen;
     for (const fs::path& dir : dirs) {
-        const std::string name = dir.filename().string(); // YYYY-MM-DD_HH-MM-SS[-to-3ds]
+        const std::string name = FromPath(dir.filename()); // YYYY-MM-DD_HH-MM-SS[-to-3ds]
         std::string when = name;
         if (name.size() >= 16) {
             when = name.substr(8, 2) + "." + name.substr(5, 2) + "." + name.substr(0, 4) + " " +
