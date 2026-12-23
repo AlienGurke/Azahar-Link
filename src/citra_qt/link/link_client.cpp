@@ -443,21 +443,21 @@ std::string Language() {
     "save of a newer version can be a problem for an older one)\n"                                 \
     "- Put a backup back: 3DS menu \"Save backups\"\n"                                             \
     "# In Azahar (menu 3DS Link)\n"                                                                \
-    "- Take the Miis from the 3DS now; repair the save on the 3DS (\"save damaged\")\n"            \
     "- Open folder: Backups, Screenshots, Debug (in Azahar's user folder, Azahar-Link); Play "     \
     "time (%APPDATA%\\3DS-Link, shared with melonDS)\n"                                            \
     "- Connection: connect automatically on start; pause the game when the 3DS disconnects or is " \
     "closed; screen black while it is closed; keyboard and controllers of the PC\n"                \
     "- Take from the 3DS (on every connect): clock, Miis, missing system data (Mii graphics, "     \
     "fonts); \"System data now...\": the console data and settings (user name, birthday, "         \
-    "language, country), as Azahar's own \"Set Up System Files\"\n"                                \
+    "language, country), as Azahar's own \"Set Up System Files\"; the Miis at once\n"              \
     "- Clock: time jump by days or hours (at once, like RTChanger), remove the lock in two "       \
     "steps; connecting with a time jump asks to undo it first\n"                                   \
     "- Picture on the 3DS: method, quality (sharper / balanced / smoother), WiFi priority\n"       \
     "- Picture on the PC: 3DS battery and WiFi on the screen (kind to OLED screens, if wanted "    \
     "only in fullscreen or a big window); full screen without G-Sync / FreeSync (OpenGL; with "    \
     "Vulkan always): full refresh rate, colors as on the desktop on an OLED\n"                     \
-    "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept\n" \
+    "- Saves and backups: when the save comes from / goes to the 3DS, how many backups are kept; " \
+    "repair the save on the 3DS (\"save damaged\")\n"                                              \
     "- Play time: open the dashboard, record play time on this PC, send it to the 3DS; while the " \
     "3DS notes the game in its Activity Log (setting on the 3DS), this PC does not count it "      \
     "again\n"                                                                                      \
@@ -515,15 +515,14 @@ std::string Language() {
     "Azahar das (ein Spielstand einer neueren Version kann in einer älteren Probleme machen)\n"        \
     "- Backup zurückspielen: 3DS-Menü „Spielstand-Backups“\n"                                     \
     "# In Azahar (Menü 3DS Link)\n"                                                                    \
-    "- Miis jetzt vom 3DS übernehmen; Spielstand auf dem 3DS reparieren („Speicherdaten "            \
-    "defekt“)\n"                                                                                      \
     "- Ordner öffnen: Backups, Screenshots, Debug (in Azahars Benutzerordner, Azahar-Link); "          \
     "Spielzeit (%APPDATA%\\3DS-Link, gemeinsam mit melonDS)\n"                                          \
     "- Verbindung: beim Start automatisch verbinden; Spiel pausieren beim Trennen oder "                \
     "Zuklappen; Bild schwarz, solange zugeklappt; Tastatur und Controller am PC\n"                      \
     "- Vom 3DS übernehmen (bei jedem Verbinden): Uhrzeit, Miis, fehlende Systemdaten "                 \
     "(Mii-Grafik, Schriften); „Systemdaten jetzt...“: Konsolendaten und Einstellungen "             \
-    "(Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Set Up System Files“\n"          \
+    "(Nutzername, Geburtstag, Sprache, Land), wie Azahars eigenes „Systemdateien einrichten“; "     \
+    "Miis auch sofort\n"                                                                                \
     "- Uhrzeit: Zeitsprung um Tage oder Stunden (sofort, wie RTChanger), Sperre entfernen in "          \
     "zwei Schritten; Verbinden mit Zeitsprung fragt erst nach dem Zurückstellen\n"                     \
     "- Bild auf dem 3DS: Verfahren, Qualität (schärfer / ausgewogen / flüssiger), "                  \
@@ -532,7 +531,7 @@ std::string Language() {
     "großen Fenster); Vollbild ohne G-Sync / FreeSync (OpenGL; mit Vulkan immer): volle "              \
     "Bildrate, auf einem OLED Farben wie auf dem Desktop\n"                                             \
     "- Spielstände und Backups: wann der Spielstand vom / zum 3DS geht, wie viele Backups "            \
-    "bleiben\n"                                                                                         \
+    "bleiben; Spielstand auf dem 3DS reparieren („Speicherdaten defekt“)\n"                         \
     "- Spielzeit: Dashboard öffnen, Spielzeit auf diesem PC erfassen, an den 3DS senden; trägt "      \
     "der 3DS das Spiel in sein Aktivitätslog ein (Einstellung auf dem 3DS), zählt dieser PC es "      \
     "nicht noch einmal\n"                                                                               \
@@ -763,13 +762,15 @@ std::string Text(const char* key) {
           "Das Update des Spiels ist verschieden: auf dem 3DS %1, am PC %2.\n\nEin Spielstand, den "
           "eine neuere Version geschrieben hat, kann in einer älteren Probleme machen. Trotzdem "
           "starten?\n\n(Gleiche Version auf beiden: das Update auch am PC installieren.)"}},
-        {"opt_use_saved", {"Connect to the saved 3DS", "Mit den gespeicherten 3DS verbinden"}},
+        {"opt_use_saved",
+         {"On start try all saved 3DS", "Beim Start alle gespeicherten 3DS versuchen"}},
         {"edit_saved", {"Saved 3DS...", "Gespeicherte 3DS..."}},
         {"edit_saved_title", {"Saved 3DS", "Gespeicherte 3DS"}},
         {"edit_saved_intro",
-         {"With \"Connect to the saved 3DS\" on, connecting on start tries these one after the "
+         {"With \"On start try all saved 3DS\" on, connecting on start tries these one after the "
           "other until one answers. \"Connect...\" still connects to the one address typed.",
-          "Ist „Mit den gespeicherten 3DS verbinden“ an, versucht das Verbinden beim Start diese "
+          "Ist „Beim Start alle gespeicherten 3DS versuchen“ an, versucht das Verbinden beim Start "
+          "diese "
           "nacheinander, bis einer antwortet. „Verbinden...“ verbindet weiter mit der einen "
           "eingegebenen Adresse."}},
         {"saved_name", {"Name", "Name"}},
