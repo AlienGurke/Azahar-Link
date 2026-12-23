@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QWindow>
+#include "audio_core/dsp_interface.h"
 #include "citra_qt/bootmanager.h"
 #include "citra_qt/citra_qt.h"
 #include "citra_qt/util/util.h"
