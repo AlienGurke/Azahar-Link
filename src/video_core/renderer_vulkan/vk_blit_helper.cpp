@@ -872,6 +872,24 @@ vk::Pipeline BlitHelper::MakeFilterPipeline(vk::ShaderModule fragment_shader,
     }
 }
 
+// Around a filter pass (Azahar has had one for Anime4K since 9e3254a, not for the other filters)
+static void RecordFilterBarrier(Scheduler& scheduler) {
+    scheduler.Record([](vk::CommandBuffer cmdbuf) {
+        constexpr auto stages = vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                                vk::PipelineStageFlagBits::eFragmentShader |
+                                vk::PipelineStageFlagBits::eTransfer;
+        const vk::MemoryBarrier barrier = {
+            .srcAccessMask =
+                vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eTransferWrite,
+            .dstAccessMask = vk::AccessFlagBits::eShaderRead |
+                             vk::AccessFlagBits::eColorAttachmentRead |
+                             vk::AccessFlagBits::eColorAttachmentWrite |
+                             vk::AccessFlagBits::eTransferRead | vk::AccessFlagBits::eTransferWrite,
+        };
+        cmdbuf.pipelineBarrier(stages, stages, {}, barrier, {}, {});
+    });
+}
+
 void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::PipelineLayout layout,
                             const VideoCore::TextureBlit& blit) {
     const auto texture_descriptor_set = single_texture_provider.Commit();
@@ -891,6 +909,9 @@ void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::Pipelin
                 .extent = {surface.GetScaledWidth(), surface.GetScaledHeight()},
             },
     };
+    // the scaled picture may still be read by an earlier drawing
+    renderpass_cache.EndRendering();
+    RecordFilterBarrier(scheduler);
     renderpass_cache.BeginRendering(render_pass);
     const float src_scale = static_cast<float>(surface.GetResScale());
     // Calculate normalized texture coordinates like OpenGL does
@@ -946,6 +967,10 @@ void BlitHelper::FilterPass(Surface& surface, vk::Pipeline pipeline, vk::Pipelin
         cmdbuf.setScissor(0, scissor);
         cmdbuf.draw(3, 1, 0, 0);
     });
+    // the pass knows no images, so it leaves no barrier behind: without this one the result can
+    // be read before it is written (AMD: black or old pictures where a texture changes often)
+    renderpass_cache.EndRendering();
+    RecordFilterBarrier(scheduler);
     scheduler.MakeDirty(StateFlags::Pipeline);
 }
 
@@ -976,6 +1001,9 @@ void BlitHelper::FilterPassThreeTextures(Surface& surface, vk::Pipeline pipeline
                 .extent = {surface.GetScaledWidth(), surface.GetScaledHeight()},
             },
     };
+    // the scaled picture may still be read by an earlier drawing
+    renderpass_cache.EndRendering();
+    RecordFilterBarrier(scheduler);
     renderpass_cache.BeginRendering(render_pass);
 
     const float src_scale = static_cast<float>(surface.GetResScale());
@@ -1031,6 +1059,10 @@ void BlitHelper::FilterPassThreeTextures(Surface& surface, vk::Pipeline pipeline
         cmdbuf.setScissor(0, scissor);
         cmdbuf.draw(3, 1, 0, 0);
     });
+    // the pass knows no images, so it leaves no barrier behind: without this one the result can
+    // be read before it is written (AMD: black or old pictures where a texture changes often)
+    renderpass_cache.EndRendering();
+    RecordFilterBarrier(scheduler);
     scheduler.MakeDirty(StateFlags::Pipeline);
 }
 

@@ -1165,12 +1165,18 @@ void Surface::ScaleUp(u32 new_scale, u8 new_sample_count) {
         flags |= vk::ImageCreateFlagBits::eMutableFormat;
     }
 
+    // As in the constructor: texture filters draw into the scaled image
+    auto usage = traits.usage;
+    if (traits.aspect & vk::ImageAspectFlagBits::eColor) {
+        usage |= vk::ImageUsageFlagBits::eColorAttachment;
+    }
+
     const bool res_scale_modified = res_scale != new_scale;
     if (res_scale_modified && new_scale > 1) {
         res_scale = new_scale;
 
         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
-                                     traits.native, vk::SampleCountFlagBits::e1, traits.usage,
+                                     traits.native, vk::SampleCountFlagBits::e1, usage,
                                      flags, traits.aspect, false, DebugName(true));
         current = Type::Scaled;
 
