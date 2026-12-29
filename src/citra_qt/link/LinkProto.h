@@ -42,7 +42,9 @@
 /* TCP commands */
 enum LinkCommand
 {
-    LINK_CMD_HELLO      = 1, /* in: u32 version [+ u32 LINK_CLIENT_*]  out: LinkHelloResp */
+    LINK_CMD_HELLO      = 1, /* in: u32 version [+ u32 LINK_CLIENT_* [+ u32 id of this
+                                emulator window (random, not 0) + u32 LINK_HELLOREQ_*]]
+                                out: LinkHelloResp */
     LINK_CMD_PING       = 2, /* in: -                      out: -                  */
     LINK_CMD_STAT       = 3, /* in: path                   out: LinkStatResp       */
     LINK_CMD_READ       = 4, /* in: LinkReadReq + path     out: data               */
@@ -234,6 +236,11 @@ typedef struct LinkOptionsExt
 
 #define LINK_SESSION_LAUNCH_DONE 1u   /* a game picked on the 3DS was handled (started or failed) */
 
+/* LINK_CMD_HELLO, fourth u32. The 3DS keeps one connection per emulator: a new one replaces the
+   old one. So an emulator that connects again by itself says POLITE and does not push out
+   another one that is connected - two windows would throw each other out without end */
+#define LINK_HELLOREQ_POLITE 1u
+
 /* LinkHelloResp.flags */
 #define LINK_HELLO_VIDEO_OFF 1u       /* the user turned the bottom screen picture off */
 #define LINK_HELLO_MGBA      2u       /* this 3DS app knows LINK_CLIENT_MGBA (GBA games) */
@@ -283,6 +290,9 @@ enum LinkStatus
     LINK_ERR_VERSION     = 6,
     LINK_ERR_TIMEJUMP    = 7,   /* LINK_CMD_HELLO: a time jump is active on the 3DS - it
                                    has to be undone there first (the answer is filled in) */
+    LINK_ERR_BUSY        = 8,   /* LINK_CMD_HELLO with LINK_HELLOREQ_POLITE: the same emulator
+                                   is connected from another window or PC (not connected; ask
+                                   again now and then) */
 };
 
 #if defined(_MSC_VER)

@@ -2785,7 +2785,9 @@ void GMainWindow::OnResumeGame(bool first_start) {
     graphics_api_button->setEnabled(false);
     qRegisterMetaType<Core::System::ResultStatus>("Core::System::ResultStatus");
     qRegisterMetaType<std::string>("std::string");
-    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError);
+    // (each pause comes through here again: connected once, or an error is shown as often)
+    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError,
+            Qt::UniqueConnection);
 
     UpdateMenuState();
 

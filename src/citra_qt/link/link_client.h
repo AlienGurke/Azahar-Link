@@ -286,6 +286,7 @@ private:
     std::atomic<int> screenshot_wanted{-1}; // LINK_SHOT_* asked for by the 3DS
     std::atomic<uint32_t> options{0};          // LINK_OPT_* (sent on every connect)
     std::atomic<int64_t> time_jump{0};         // seconds (LinkOptionsExt)
+    bool busy_told = false;     // "another Azahar is connected" said once
     bool timejump_told = false;                // "time jump active on the 3DS" said once
     std::vector<uint8_t> OptionsPayload() const;
     std::atomic<bool> options_dirty{false}; // options or time jump changed: the worker sends them

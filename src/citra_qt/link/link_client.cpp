@@ -40,6 +40,7 @@ typedef int sock_t;
 #include <filesystem>
 #include <thread>
 #include <map>
+#include <random>
 #include <span>
 
 #include <QCoreApplication>
@@ -614,6 +615,9 @@ std::string Text(const char* key) {
           "3DS Link > Clock > Remove the lock (or back to the real time).",
           "Der Zeitsprung ist noch aktiv (%1).\n\nBevor du am 3DS weiterspielst: "
           "3DS Link > Uhrzeit > Sperre entfernen (oder zurück auf echte Zeit)."}},
+        {"busy_3ds",
+         {"Another Azahar is connected to the 3DS - waiting until it is free",
+          "Ein anderes Azahar ist mit dem 3DS verbunden – warte, bis er frei ist"}},
         {"timejump_3ds",
          {"3DS: a time jump is on there - undo it in the 3DS app first (Clock)",
           "3DS: dort ist ein Zeitsprung aktiv – erst in der 3DS-App zurückstellen (Uhrzeit)"}},
@@ -2255,6 +2259,10 @@ void Client::Worker(std::string host) {
         std::scoped_lock lock{msg_mutex};
         connect_hint.clear();
     }
+    // two windows (or PCs) with Azahar would throw each other off the 3DS without end: one that
+    // connects again by itself waits while another one is connected
+    static const uint32_t window_id = std::random_device{}() | 1u;
+    int quick_losses = 0; // connections in a row that ended at once (an older 3DS app)
     bool ever_connected = false;
     int port_index = 0;      // which of the LINK_TCP_PORTS
     int failed_tries = 0; // no answer in a row (after ~10 s: say why that may be, once)
@@ -2362,7 +2370,10 @@ void Client::Worker(std::string host) {
                     const std::string& next = list[(idx + step) % list.size()];
                     sockaddr_in addr = {};
                     if (next != host && Resolve(next, LINK_TCP_PORT, addr)) {
-                        Log(fmt::format("saved 3DS: {} does not answer - trying {}", host, next));
+                        if (failed_tries < 30 || failed_tries % 300 < 3) { // (hours: not each)
+                            Log(fmt::format("saved 3DS: {} does not answer - trying {}", host,
+                                            next));
+                        }
                         host = next;
                         tcp_addr = addr;
                         port_index = 0;
@@ -2483,7 +2494,8 @@ void Client::Worker(std::string host) {
         }
 
         // --- HELLO: our version and that we are Azahar ---
-        const uint32_t hello_req[2] = {LINK_VERSION, LINK_CLIENT_AZAHAR};
+        const uint32_t hello_req[4] = {LINK_VERSION, LINK_CLIENT_AZAHAR, window_id,
+                                       ever_connected ? LINK_HELLOREQ_POLITE : 0u};
         uint16_t status = 0;
         std::vector<uint8_t> resp;
         const bool hello_ok = Request(LINK_CMD_HELLO, hello_req, sizeof(hello_req), status, &resp);
@@ -2508,6 +2520,19 @@ void Client::Worker(std::string host) {
             continue;
         }
         timejump_told = false;
+        if (hello_ok && status == LINK_ERR_BUSY) {
+            if (!busy_told) {
+                busy_told = true;
+                Log("3DS: another Azahar is connected to it - waiting until it is free");
+                PushMessage(Text("busy_3ds"));
+            }
+            CloseSockets();
+            for (int i = 0; i < 30 && !stop_requested; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+            continue;
+        }
+        busy_told = false;
         if (!hello_ok || resp.size() < sizeof(LinkHelloResp)) {
             // the 3DS took the connection but gave no greeting (a port still held by the
             // app's last run, or no free slot there): noted, and the next port - waiting here
@@ -3098,6 +3123,11 @@ void Client::Worker(std::string host) {
         UpdateCapture();
         if (!stop_requested && ever_connected && !lost_by_lid) {
             PushMessage(Text("lost"), Note::Connection);
+        }
+        // (an older 3DS app does not say that another one is connected)
+        quick_losses = !lost_by_lid && NowMs() - connected_ms < 3000 ? quick_losses + 1 : 0;
+        for (int i = 0; quick_losses >= 4 && i < 30 && !stop_requested; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         if (lost_by_lid) {
             // it is falling asleep right now: knocking in the next moment would

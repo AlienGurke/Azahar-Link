@@ -1586,7 +1586,7 @@ void LinkUi::Console() {
     }
     osd->SetStatus(lines, shown, extra);
     // closed and paused: everything black if wanted (nothing lit on an OLED)
-    osd->SetBlackout(blackout && paused_by_lid && running);
+    osd->SetBlackout(blackout && paused_by_lid && running && paused);
     osd->Update();
 }
 

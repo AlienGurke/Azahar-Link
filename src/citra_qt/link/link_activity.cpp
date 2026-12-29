@@ -75,6 +75,7 @@ u64 g_tid = 0;
 qint64 g_offset = -1;          // of the open session's entry in the file
 u32 g_seconds = 0;             // counted before the current run
 bool g_running = false;
+qint64 g_run_seen = 0; // when the game was last seen running (the clock, in seconds)
 Clock::time_point g_run_start;
 u16 g_flags = 0;
 QTimer* g_timer = nullptr;
@@ -315,8 +316,14 @@ bool Begin() {
     return Append(g_tid);
 }
 
+/// more than half an hour since the game last ran (standby, a long pause): what comes now is a
+/// session of its own - it all counted for the day the first one began
+bool LongBreak() {
+    return g_run_seen != 0 && QDateTime::currentSecsSinceEpoch() - g_run_seen > 1800;
+}
+
 bool Split() {
-    if (!g_open || CurrentMode() == g_mode) {
+    if (!g_open || (CurrentMode() == g_mode && !LongBreak())) {
         return false;
     }
     const bool was_running = g_running;
@@ -336,6 +343,7 @@ bool Split() {
         g_offset = -1;
         return false;
     }
+    g_run_seen = 0;
     if (was_running) {
         g_running = true;
         g_run_start = Clock::now();
@@ -355,6 +363,7 @@ void EnsureTimer() {
             ticks = 0;
             Update(false);
         }
+        g_run_seen = QDateTime::currentSecsSinceEpoch();
     });
 }
 
@@ -488,6 +497,7 @@ void Resume(u64 title_id, const std::string& name) {
         return;
     }
     if (!g_open) {
+        g_run_seen = 0;
         EnsurePcFile();
         NoteTitle(title_id, name);
         g_tid = title_id;
@@ -501,6 +511,7 @@ void Resume(u64 title_id, const std::string& name) {
         g_running = true;
         g_run_start = Clock::now();
     }
+    g_run_seen = QDateTime::currentSecsSinceEpoch();
     EnsureTimer();
     g_timer->start();
     Update(false);
@@ -513,6 +524,7 @@ void Pause() {
     }
     g_seconds = SecondsNow();
     g_running = false;
+    g_run_seen = QDateTime::currentSecsSinceEpoch();
     Update(false);
     if (g_timer) {
         g_timer->stop();

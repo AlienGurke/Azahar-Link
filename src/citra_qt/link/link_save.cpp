@@ -315,7 +315,9 @@ bool UndoSwap(const fs::path& target) {
     return true;
 }
 
-void PruneBackups(const fs::path& title_dir) {
+/// `made`: the backup just made - it stays (its name may be older than others if the PC clock went
+/// back)
+void PruneBackups(const fs::path& title_dir, const fs::path& made) {
     std::error_code ec;
     std::vector<fs::path> dirs;
     for (const auto& e : fs::directory_iterator(title_dir, ec)) {
@@ -345,7 +347,7 @@ void PruneBackups(const fs::path& title_dir) {
         keep[first_of_day[d].second] = true;
     }
     for (size_t i = 0; i < dirs.size(); i++) {
-        if (!keep[i]) {
+        if (!keep[i] && dirs[i].filename() != made.filename()) {
             fs::remove_all(dirs[i], ec);
         }
     }
@@ -508,6 +510,25 @@ bool List3DS(Client& client, const LinkArchiveReq& archive, Listing& out, std::s
 
 bool SameListing(const Listing& a, const Listing& b) {
     return a.files == b.files && a.dirs == b.dirs;
+}
+
+/// a write of extdata cut off in the middle leaves a mix: every file is the one from before or the
+/// one that was sent
+bool IsOwnMix(const Listing& now, const Listing& before, const Listing& sent) {
+    const auto of = [](const Listing& l, const std::string& path) {
+        const auto it = l.files.find(path);
+        return it == l.files.end() ? std::optional<std::pair<uint64_t, uint64_t>>{}
+                                   : std::make_optional(it->second);
+    };
+    for (const Listing* l : {&before, &now}) {
+        for (const auto& [path, info] : l->files) {
+            const auto n = of(now, path);
+            if (n != of(before, path) && n != of(sent, path)) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 // writes `want` over what the 3DS has (`have`): new folders, changed and new files, then
@@ -744,22 +765,7 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
     bool our_mix = false;
     if (Tree sent;
         has_ext && !SameListing(now_ext, ListingOf(base_ext)) && LoadFolder(sent_ext, sent)) {
-        const Listing before = ListingOf(base_ext), wanted = ListingOf(sent);
-        const auto of = [](const Listing& l, const std::string& path) {
-            const auto it = l.files.find(path);
-            return it == l.files.end() ? std::optional<std::pair<uint64_t, uint64_t>>{}
-                                       : std::make_optional<std::pair<uint64_t, uint64_t>>(
-                                             it->second.first, it->second.second);
-        };
-        our_mix = true;
-        for (const Listing* l : {&before, static_cast<const Listing*>(&now_ext)}) {
-            for (const auto& [path, info] : l->files) {
-                const auto now = of(now_ext, path);
-                if (now != of(before, path) && now != of(wanted, path)) {
-                    our_mix = false;
-                }
-            }
-        }
+        our_mix = IsOwnMix(now_ext, ListingOf(base_ext), ListingOf(sent));
         if (our_mix) {
             Log("write: the extdata on the 3DS is from a write that was cut off - written again");
         }
@@ -902,7 +908,7 @@ SaveExportResult ExportSaveTo3DS(u64 program_id, u64 extdata_id,
             fs::remove_all(sent_ext, ec);
         }
     }
-    PruneBackups(title_backups);
+    PruneBackups(title_backups, backup);
     result.outcome = SaveExportResult::Outcome::Written;
     result.message = Text("write_done");
     Log(fmt::format("write: done after {:.1f} s", seconds()));
@@ -1218,12 +1224,21 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
                        same(save, sent)) {
             last = std::move(sent);
         }
-        const bool ext_counts = with_ext && last_has_ext;
-        const bool pc_unchanged =
-            have_last && same(pc_now, last) && (!ext_counts || same(pc_now_ext, last_ext));
+        // (extdata from a write of this PC that was cut off: no change made on the 3DS)
+        const auto ext_is_ours = [&] {
+            Tree sent;
+            return LoadFolder(cache / "extdata.sent", sent) &&
+                   IsOwnMix(ListingOf(ext), ListingOf(last_ext), ListingOf(sent));
+        };
+        // (extdata the 3DS did not have, or could not read, at the last sync: nothing to compare
+        // with - then the PC's counts as changed if it is not what the 3DS has now)
+        const bool pc_unchanged = have_last && same(pc_now, last) &&
+                                  (!with_ext || pc_now_ext.files.empty() ||
+                                   same(pc_now_ext, last_has_ext ? last_ext : ext));
         if (!pc_unchanged) {
             const bool ds_unchanged =
-                have_last && same(save, last) && (!ext_counts || same(ext, last_ext));
+                have_last && same(save, last) &&
+                (!with_ext || (last_has_ext && (same(ext, last_ext) || ext_is_ours())));
             // when the PC save was last written
             std::string when = "?";
             std::error_code ec;
@@ -1311,7 +1326,7 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
     if (keep_pc) {
         // Azahar keeps its save; the 3DS state is the base for writing it there
         write_cache();
-        PruneBackups(title_backups);
+        PruneBackups(title_backups, backup);
         result.outcome = SaveImportResult::Outcome::KeptPC;
         result.message = Text("save_kept_pc");
         Log(fmt::format("save: PC save kept after {:.1f} s, backup {}", seconds(),
@@ -1390,7 +1405,7 @@ SaveImportResult ImportSaveFrom3DS(u64 program_id, u64 extdata_id,
     }
 
     write_cache();
-    PruneBackups(title_backups);
+    PruneBackups(title_backups, backup);
     Log(fmt::format("save: done after {:.1f} s, backup {}", seconds(), result.backup_dir));
     result.outcome = SaveImportResult::Outcome::Imported;
     const size_t kb = static_cast<size_t>((save.bytes + ext.bytes + 1023) / 1024);
@@ -1439,6 +1454,14 @@ std::vector<SaveBackup> ListBackups(u64 program_id) {
             for (const auto& [path, data] : t.files) {
                 h = (h ^ Fnv64(std::vector<uint8_t>(path.begin(), path.end()))) * LINK_FNV64_PRIME;
                 h = (h ^ Fnv64(data)) * LINK_FNV64_PRIME;
+            }
+            // (the same save with other extdata is another backup)
+            if (Tree e; LoadFolder(dir / U8(k.ext), e)) {
+                for (const auto& [path, data] : e.files) {
+                    h = (h ^ Fnv64(std::vector<uint8_t>(path.begin(), path.end()))) *
+                        LINK_FNV64_PRIME;
+                    h = (h ^ Fnv64(data)) * LINK_FNV64_PRIME;
+                }
             }
             if (std::find(seen.begin(), seen.end(), h) != seen.end()) {
                 continue; // the same save as a newer entry

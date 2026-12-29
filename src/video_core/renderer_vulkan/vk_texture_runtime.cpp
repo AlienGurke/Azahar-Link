@@ -5,8 +5,10 @@
 #include "video_core/renderer_vulkan/vk_texture_runtime.h"
 
 #include <limits>
+#include <set>
 #include <span>
 #include <string>
+#include <utility>
 #include <boost/container/small_vector.hpp>
 #include <boost/container/static_vector.hpp>
 #include <vulkan/vulkan.hpp>
@@ -342,9 +344,13 @@ bool TextureRuntime::Reinterpret(Surface& source, Surface& dest,
         return blit_helper.ConvertDS24S8ToRGBA8(source, dest, copy);
     }
 
-    LOG_WARNING(Render_Vulkan, "Unimplemented reinterpretation {}({}) -> {}({})",
-                VideoCore::PixelFormatAsString(src_format), vk::to_string(source.traits.native),
-                VideoCore::PixelFormatAsString(dst_format), vk::to_string(dest.traits.native));
+    // (once per pair: some games ask in every frame, which filled the log to its limit)
+    static std::set<std::pair<PixelFormat, PixelFormat>> told;
+    if (told.emplace(src_format, dst_format).second) {
+        LOG_WARNING(Render_Vulkan, "Unimplemented reinterpretation {}({}) -> {}({})",
+                    VideoCore::PixelFormatAsString(src_format), vk::to_string(source.traits.native),
+                    VideoCore::PixelFormatAsString(dst_format), vk::to_string(dest.traits.native));
+    }
     return false;
 }
 

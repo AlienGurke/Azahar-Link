@@ -392,7 +392,8 @@ AESKey GetNormalKey(std::size_t slot_id) {
 }
 
 void SelectCommonKeyIndex(u8 index) {
-    key_slots[KeySlotID::TicketCommonKey].SetKeyY(common_key_y_slots.at(index));
+    key_slots[KeySlotID::TicketCommonKey].SetKeyY(
+        index < common_key_y_slots.size() ? common_key_y_slots[index] : std::nullopt);
 }
 
 void SelectDlpNfcKeyYIndex(u8 index) {
