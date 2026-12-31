@@ -394,7 +394,10 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     const bool size_changed =
         swapchain.GetWidth() != frame->width || swapchain.GetHeight() != frame->height;
     const bool vsync_changed = vsync_enabled != use_vsync;
-    if (vsync_changed || size_changed) [[unlikely]] {
+    // (no speed limit: with VSync the pictures would still wait for the screen. See SetPresentMode)
+    const bool now_unlimited = Settings::GetFrameLimit() == 0;
+    if (vsync_changed || size_changed || unlimited != now_unlimited) [[unlikely]] {
+        unlimited = now_unlimited;
         vsync_enabled = use_vsync;
         recreate_swapchain();
     }

@@ -69,6 +69,8 @@
 #include "common/file_util.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/core_timing.h"
+#include "core/perf_stats.h"
 #include "core/hle/kernel/shared_page.h"
 #include "core/file_sys/title_metadata.h"
 #include "core/hle/service/am/am.h"
@@ -739,6 +741,90 @@ struct BootOrEndGuard {
     }
 };
 } // namespace
+
+namespace {
+bool g_finishing_save = false;
+bool g_finishing_abort = false;
+} // namespace
+
+bool LinkUi::FinishingGameSave() {
+    return g_finishing_save;
+}
+
+void LinkUi::AbortGameSave() {
+    g_finishing_abort = true;
+}
+
+void LinkUi::FinishGameSave(QWidget* parent, u64 program_id) {
+    Core::System& system = Core::System::GetInstance();
+    if (g_finishing_save || !system.IsPoweredOn() || !IsVirtualConsoleGameBoy(program_id)) {
+        return;
+    }
+    BootOrEndGuard guard;
+    g_finishing_save = true;
+    g_finishing_abort = false;
+
+    const bool was_muted = Settings::values.audio_muted;
+    const bool was_temporary = Settings::is_temporary_frame_limit;
+    const double was_limit = Settings::temporary_frame_limit;
+    Settings::values.audio_muted = true;
+    Settings::temporary_frame_limit = 0; // as fast as the PC can
+    Settings::is_temporary_frame_limit = true;
+
+    BusyDialog progress(Q("vc_saving"), QString(), 0, 0, parent);
+    progress.setWindowTitle(Q("write_title"));
+    progress.setWindowModality(Qt::ApplicationModal);
+    progress.setMinimumDuration(0);
+    progress.setCancelButton(nullptr);
+    progress.setMinimumWidth(420);
+    progress.show();
+    Get().SetStatusText(Text("vc_saving"));
+
+    using Clock = std::chrono::steady_clock;
+    constexpr s64 GameTimeUs = 70'000'000; // (it writes every 63 s; nothing to write: until then)
+    const auto began = Clock::now();
+    const s64 game_began = system.CoreTiming().GetGlobalTimeUs().count();
+    const u64 before = SaveFingerprint(program_id, 0);
+    u64 last = before;
+    auto changed_at = began, moved_at = began;
+    s64 game_last = game_began;
+    const char* how = "nothing to write";
+    system.frame_limiter.SetFrameAdvancing(false); // (ended from a menu: it is paused)
+    while (system.CoreTiming().GetGlobalTimeUs().count() - game_began < GameTimeUs) {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const auto now = Clock::now();
+        if (g_finishing_abort || !system.IsPoweredOn()) {
+            how = "the game ended itself";
+            break;
+        }
+        if (const u64 fp = SaveFingerprint(program_id, 0); fp != last) {
+            last = fp;
+            changed_at = now;
+        } else if (last != before && now - changed_at > std::chrono::milliseconds(500)) {
+            how = "written"; // (the save and its secure value, complete)
+            break;
+        }
+        if (const s64 t = system.CoreTiming().GetGlobalTimeUs().count(); t != game_last) {
+            game_last = t;
+            moved_at = now;
+        }
+        if (now - began > std::chrono::seconds(90) || now - moved_at > std::chrono::seconds(5)) {
+            how = "gave up"; // (too slow, or the game stands still)
+            break;
+        }
+    }
+    Log(fmt::format("save: {:016X} ended - waited until the game wrote its save: {}, {:.1f} s "
+                    "({:.1f} s of the game)",
+                    program_id, how, std::chrono::duration<double>(Clock::now() - began).count(),
+                    (system.CoreTiming().GetGlobalTimeUs().count() - game_began) / 1e6));
+
+    Settings::temporary_frame_limit = was_limit;
+    Settings::is_temporary_frame_limit = was_temporary;
+    Settings::values.audio_muted = was_muted;
+    Get().SetStatusText("");
+    g_finishing_save = false;
+}
 
 void LinkUi::AfterShutdown(QWidget* parent) {
     BootOrEndGuard guard;
@@ -1412,6 +1498,9 @@ void LinkUi::ShowNote(const QString& text) {
 // the console and the running game, as in melonDS-Link: pause when the 3DS goes away or is
 // closed (and continue when it is back), battery hints, battery/WiFi and black on the picture
 void LinkUi::Console() {
+    if (g_finishing_save) {
+        return; // (it must run on now, whatever the 3DS does)
+    }
     Client& client = Get();
     Core::System& system = Core::System::GetInstance();
     const State st = client.GetState();

@@ -53,6 +53,14 @@ public:
     /// Called after a game stopped: writes its save back to the 3DS if that is switched on
     /// and the save was loaded from the 3DS when the game started.
     static void AfterShutdown(QWidget* parent);
+    /// Before a game is stopped: Game Boy games of the Virtual Console keep an in-game save in
+    /// memory and write it to their save file up to about 63 s (of game time) later. Ended before
+    /// that, the save was lost - so the game runs on (fast, silent) until it is written.
+    static void FinishGameSave(QWidget* parent, u64 program_id);
+    /// FinishGameSave is at work: nothing else may stop, pause or start a game
+    static bool FinishingGameSave();
+    /// the game crashed or ended itself meanwhile: no waiting any more
+    static void AbortGameSave();
     /// full screen with OpenGL: without G-Sync / FreeSync, if set (link_fullscreen.h)
     static void FullscreenShown(QWidget* w);
     static void FullscreenLeft(QWidget* w); ///< before leaving it

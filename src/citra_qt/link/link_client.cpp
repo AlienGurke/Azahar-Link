@@ -1000,6 +1000,9 @@ std::string Text(const char* key) {
           "Der Spielstand wurde nicht vom 3DS geladen, darum wird er nicht "
           "zurückgeschrieben."}},
         {"write_nothing", {"The 3DS has this save already", "Der 3DS hat diesen Spielstand schon"}},
+        {"vc_saving",
+         {"Waiting until the game has written its save...",
+          "Warte, bis das Spiel den Spielstand geschrieben hat..."}},
         {"write_checking",
          {"Checking the save on the 3DS...", "Prüfe den Spielstand auf dem 3DS..."}},
         {"write_conflict",

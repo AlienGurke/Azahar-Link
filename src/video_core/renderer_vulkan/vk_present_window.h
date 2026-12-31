@@ -97,6 +97,7 @@ private:
     std::mutex free_mutex;
     std::jthread present_thread;
     bool vsync_enabled{};
+    bool unlimited{};
     bool blit_supported;
     bool use_present_thread{true};
     void* last_render_surface{};

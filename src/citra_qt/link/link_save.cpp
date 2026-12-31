@@ -605,6 +605,22 @@ bool SaveWriteProtected(u64 /*program_id*/) {
     return false;
 }
 
+bool IsVirtualConsoleGameBoy(u64 program_id) {
+    if ((program_id >> 32) != 0x00040000) {
+        return false;
+    }
+    const fs::path file =
+        U8(fmt::format("{}Nintendo 3DS/{}/{}/title/{:08x}/{:08x}/data/00000001/sav.dat",
+                       FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir), kId, kId,
+                       static_cast<u32>(program_id >> 32), static_cast<u32>(program_id)));
+    std::error_code ec;
+    const u64 size = fs::file_size(file, ec);
+    // 2, 8, 32, 64 or 128 KB of cartridge memory, with a clock 16 bytes more
+    const u64 memory = size % 0x100 == 16 ? size - 16 : size;
+    return !ec && (memory == 0x800 || memory == 0x2000 || memory == 0x8000 ||
+                   memory == 0x10000 || memory == 0x20000);
+}
+
 u64 SaveFingerprint(u64 program_id, u64 extdata_id) {
     const u32 high = static_cast<u32>(program_id >> 32);
     const u32 low = static_cast<u32>(program_id & 0xFFFFFFFF);

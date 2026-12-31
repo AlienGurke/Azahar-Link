@@ -1766,9 +1766,19 @@ void GMainWindow::BootGame(const QString& filename) {
 }
 
 void GMainWindow::ShutdownGame() {
+    if (Link::LinkUi::FinishingGameSave()) {
+        // (an error in the game while it finishes its save: the call that waits goes on)
+        Link::LinkUi::AbortGameSave();
+        return;
+    }
     Link::Activity::End();
     if (!emulation_running) {
         return;
+    }
+    // 3DS Link: a save just made in a Virtual Console game must reach its file first
+    // (not after an error, then it does not run any more)
+    if (emu_thread && emu_thread->isRunning() && emu_thread->IsRunning()) {
+        Link::LinkUi::FinishGameSave(this, game_title_id);
     }
 
     if (ui->action_Fullscreen->isChecked()) {
@@ -2827,6 +2837,9 @@ void GMainWindow::OnRestartGame() {
 }
 
 void GMainWindow::OnPauseGame() {
+    if (Link::LinkUi::FinishingGameSave()) {
+        return;
+    }
     system.frame_limiter.SetFrameAdvancing(true);
     qt_cameras->PauseCameras();
 
@@ -2852,6 +2865,9 @@ void GMainWindow::OnPauseContinueGame() {
 }
 
 void GMainWindow::OnStopGame() {
+    if (Link::LinkUi::FinishingGameSave()) {
+        return;
+    }
     SetTurboEnabled(false);
 
     play_time_manager->Stop();
@@ -4324,6 +4340,10 @@ bool GMainWindow::ConfirmClose() {
 }
 
 void GMainWindow::closeEvent(QCloseEvent* event) {
+    if (Link::LinkUi::FinishingGameSave()) {
+        event->ignore();
+        return;
+    }
     if (!ConfirmClose()) {
         event->ignore();
         return;

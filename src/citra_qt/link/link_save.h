@@ -88,6 +88,10 @@ bool SaveWriteProtected(u64 program_id);
 /// times): to notice that the game saved.
 u64 SaveFingerprint(u64 program_id, u64 extdata_id);
 
+/// A Game Boy (Color) game of the Virtual Console: its save is one file sav.dat, the memory of the
+/// cartridge (and 16 bytes for its clock).
+bool IsVirtualConsoleGameBoy(u64 program_id);
+
 /// The system data archives (Mii graphics CFL_Res, shared fonts, region and country data,
 /// ...) that Azahar lacks are copied from the 3DS's CTR-NAND, as they are stored there.
 /// Blocking. Returns the number of titles copied; `message` is set when something was
